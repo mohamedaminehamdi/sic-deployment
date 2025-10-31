@@ -62,3 +62,62 @@ Route53 DNS → CloudFront CDN → S3 Static Website
 - ✅ One-command deployment
 - ✅ Cost-effective (~$0.50-3.00/month)
 
+### 🖥️ EC2 Container Deployment (`deployments/ec2/`)
+
+Perfect for:
+- Docker containerized applications
+- Node.js, Python, Java applications
+- Dynamic websites with databases
+- Applications requiring server-side processing
+
+**Architecture:**
+```
+Route53 DNS → EC2 Instance → Nginx → Docker Container
+              (SSL cert)     (proxy)  (your app)
+```
+
+**Features:**
+- ✅ EC2 instance with Docker support
+- ✅ Nginx reverse proxy
+- ✅ Automatic SSL via Let's Encrypt
+- ✅ ECR container registry integration
+- ✅ SSH access with generated keys
+- ✅ Custom domain configuration
+- ✅ Scalable infrastructure
+
+## 🚀 Quick Start
+
+### 1. Choose Your Deployment Type
+
+**For Static Websites:**
+```bash
+cd deployments/static/
+```
+
+**For EC2 Container Apps:**
+```bash
+cd deployments/ec2/
+```
+
+### 2. Configure Your Deployment
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars with your configuration
+```
+
+### 3. Deploy Infrastructure
+
+```bash
+terraform init
+terraform plan
+terraform apply
+```
+
+### 4. Deploy Your Application
+
+**Static Website:**
+```bash
+# Build your app (React, Vue, etc.)
+npm run build
+
