@@ -121,3 +121,94 @@ terraform apply
 # Build your app (React, Vue, etc.)
 npm run build
 
+# Deploy to S3 + CloudFront
+./scripts/deploy-static.sh ./build
+```
+
+**EC2 Container:**
+```bash
+# Push your Docker image to ECR
+# Then SSH into your instance
+ssh -i <project-name>-key.pem ubuntu@<instance-ip>
+sudo /opt/app/deploy.sh
+```
+
+## 📊 Comparison
+
+| Feature | Static Website | EC2 Container |
+|---------|----------------|---------------|
+| **Cost** | ~$0.50-3.00/month | ~$8.50+/month |
+| **Performance** | Global CDN | Single region |
+| **Scalability** | Automatic | Manual/Auto-scaling |
+| **Use Case** | Static sites, SPAs | Dynamic apps, APIs |
+| **SSL** | AWS ACM (free) | Let's Encrypt (free) |
+| **Deployment** | S3 sync | Docker container |
+| **Database** | External services | Can host databases |
+
+## 🎬 GitHub Actions Support
+
+Both deployment types support GitHub Actions for automated deployment:
+
+1. **Fork this repository**
+2. **Set up AWS credentials** in GitHub Secrets
+3. **Use the workflow files** in `.github/workflows/`
+4. **Deploy with parameters** through GitHub Actions UI
+
+See `GITHUB_SETUP.md` for detailed instructions.
+
+## 🔧 Management
+
+### Static Website
+- **Deploy updates:** `./scripts/deploy-static.sh ./build`
+- **Invalidate cache:** Automatic with deployment script
+- **Monitor:** CloudWatch metrics for S3 and CloudFront
+
+### EC2 Container
+- **Deploy updates:** `sudo /opt/app/deploy.sh`
+- **SSL renewal:** `sudo /opt/app/setup-ssl.sh`
+- **Monitor:** `sudo /opt/app/status.sh`
+- **Logs:** `sudo docker logs <project-name>`
+
+## 📚 Documentation
+
+Each deployment type has detailed documentation:
+
+- **Static Website:** `deployments/static/README.md`
+- **EC2 Container:** `deployments/ec2/README.md`
+- **GitHub Actions:** `GITHUB_SETUP.md`
+
+## 🔒 Security
+
+Both deployment types include:
+- ✅ SSL/HTTPS encryption
+- ✅ Secure credential management
+- ✅ Minimal permission IAM roles
+- ✅ Security group configurations
+- ✅ Best practice implementations
+
+## 💰 Cost Optimization
+
+**Static Website:**
+- Leverage AWS Free Tier (S3, CloudFront)
+- Pay only for actual usage
+- Automatic scaling with no additional cost
+
+**EC2 Container:**
+- Start with t3.micro (free tier eligible)
+- Use reserved instances for production
+- Implement auto-scaling for cost efficiency
+
+## 🚨 Important Notes
+
+1. **Choose the right deployment type** for your application
+2. **Static websites** are more cost-effective for frontend-only apps
+3. **EC2 deployment** is better for dynamic applications
+4. **Both support custom domains** and automatic SSL
+5. **Migration between types** requires separate deployments
+
+---
+
+**🎉 Get started by choosing your deployment type and following the respective README!**
+
+**Static Website:** Perfect for React, Vue, Angular apps  
+**EC2 Container:** Perfect for full-stack applications
