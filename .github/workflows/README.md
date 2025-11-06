@@ -62,3 +62,98 @@ This repository includes comprehensive GitHub Actions workflows for both **Stati
 
 ## 🎯 Workflow Selection Guide
 
+### Choose Static Website Workflows When:
+- ✅ Building React, Vue, Angular, or other frontend frameworks
+- ✅ Creating portfolios, documentation sites, or JAMstack apps
+- ✅ Need global CDN performance
+- ✅ Want minimal costs (~$0.50-3.00/month)
+- ✅ Don't need server-side processing
+
+### Choose EC2 Container Workflows When:
+- ✅ Running Docker containers with APIs or databases
+- ✅ Need server-side processing (Node.js, Python, Java apps)
+- ✅ Require SSH access to servers
+- ✅ Building full-stack applications
+- ✅ Need more control over the runtime environment
+
+## 🔧 Setup Instructions
+
+### 1. Fork Repository
+Click the "Fork" button to create your own copy.
+
+### 2. Configure AWS Credentials
+Go to **Settings** → **Secrets and variables** → **Actions** and add:
+```
+AWS_ACCESS_KEY_ID = your_access_key_id
+AWS_SECRET_ACCESS_KEY = your_secret_access_key
+```
+
+### 3. Optional: Add Infracost API Key
+For cost estimation in plan workflows:
+```
+INFRACOST_API_KEY = your_infracost_api_key
+```
+
+## 🚀 Quick Start Examples
+
+### Static Website Deployment
+1. Go to **Actions** → **Deploy Static Website**
+2. Fill in parameters:
+   ```
+   Project Name: my-portfolio
+   AWS Region: us-west-2
+   Domain Name: example.com
+   Subdomain: portfolio.example.com
+   Build Command: npm run build
+   Build Directory: ./build
+   ```
+3. Click **Run workflow**
+
+### EC2 Container Deployment
+1. Go to **Actions** → **Deploy EC2 Infrastructure**
+2. Fill in parameters:
+   ```
+   Project Name: my-api
+   AWS Region: us-west-2
+   Instance Type: t3.micro
+   Domain Name: example.com
+   Subdomain: api.example.com
+   ECR Repository: 123456789012.dkr.ecr.us-west-2.amazonaws.com/my-api
+   ```
+3. Click **Run workflow**
+
+## 🔄 Workflow Dependencies
+
+```mermaid
+graph TD
+    A[Plan Static Website] --> B[Deploy Static Website]
+    B --> C[Deploy Static Content]
+    B --> D[Destroy Static Website]
+    
+    E[Plan EC2 Infrastructure] --> F[Deploy EC2 Infrastructure]
+    F --> G[Destroy EC2 Infrastructure]
+    
+    H[Pull Request] --> A
+    H --> E
+```
+
+## 📊 Workflow Comparison
+
+| Feature | Static Workflows | EC2 Workflows |
+|---------|------------------|---------------|
+| **Deployment Time** | 5-10 minutes | 10-15 minutes |
+| **Cost** | $0.50-3.00/month | $8.50+/month |
+| **Scalability** | Automatic | Manual/Auto-scaling |
+| **SSL Setup** | Automatic (ACM) | Automatic (Let's Encrypt) |
+| **Content Updates** | Instant with content workflow | Requires container rebuild |
+| **Global Performance** | CloudFront CDN | Single region |
+| **Server Access** | No SSH needed | SSH access included |
+
+## 🛡️ Security Features
+
+### Static Website Security
+- ✅ Origin Access Control (OAC) for S3
+- ✅ SSL/TLS via AWS Certificate Manager
+- ✅ Secure bucket policies
+- ✅ CloudFront security headers
+
