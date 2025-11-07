@@ -157,3 +157,33 @@ graph TD
 - ✅ Secure bucket policies
 - ✅ CloudFront security headers
 
+### EC2 Security
+- ✅ Security groups with minimal permissions
+- ✅ Generated SSH key pairs
+- ✅ SSL certificates via Let's Encrypt
+- ✅ IAM roles with least privilege
+
+## 🔍 Troubleshooting
+
+### Common Issues
+1. **AWS Credentials**: Ensure secrets are properly set
+2. **Domain Configuration**: Verify domain ownership for SSL
+3. **Resource Limits**: Check AWS service limits
+4. **Terraform State**: Download artifacts for state recovery
+
+### Getting Help
+- Check workflow logs in GitHub Actions
+- Review AWS CloudWatch logs
+- Consult deployment-specific README files
+- Check AWS Console for resource status
+
+## 📚 Additional Resources
+
+- **Static Deployment Guide**: `deployments/static/README.md`
+- **EC2 Deployment Guide**: `deployments/ec2/README.md`
+- **GitHub Actions Setup**: `GITHUB_SETUP.md`
+- **Main Project README**: `README.md`
+
+---
+
+**🎉 Choose your deployment type and start building!**

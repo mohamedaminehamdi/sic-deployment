@@ -1,0 +1,49 @@
+name: 📤 Deploy Static Content
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name (must match existing deployment)'
+        required: true
+        type: string
+      
+      aws_region:
+        description: 'AWS Region (must match existing deployment)'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      build_command:
+        description: 'Build command for your static site'
+        required: false
+        default: 'npm run build'
+        type: string
+      
+      build_directory:
+        description: 'Build output directory'
+        required: false
+        default: './build'
+        type: string
+      
+      node_version:
+        description: 'Node.js version'
+        required: false
+        default: '18'
+        type: choice
+        options:
+          - '16'
+          - '18'
+          - '20'
+      
