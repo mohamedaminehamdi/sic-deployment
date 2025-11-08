@@ -47,3 +47,85 @@ on:
           - '18'
           - '20'
       
+      skip_build:
+        description: 'Skip build step (upload existing files)'
+        required: false
+        default: false
+        type: boolean
+      
+      invalidate_cache:
+        description: 'Invalidate CloudFront cache'
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  deploy-content:
+    name: 'Deploy Static Content'
+    runs-on: ubuntu-latest
+    
+    defaults:
+      run:
+        shell: bash
+    
+    steps:
+    # Checkout the repository
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Node.js if build is needed
+    - name: 📦 Setup Node.js
+      if: ${{ !github.event.inputs.skip_build }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ github.event.inputs.node_version }}
+        cache: 'npm'
+    
+    # Install dependencies and build
+    - name: 🏗️ Build Static Site
+      if: ${{ !github.event.inputs.skip_build }}
+      run: |
+        echo "🔍 Detecting package manager..."
+        if [ -f "package-lock.json" ]; then
+          echo "📦 Using npm"
+          npm ci
+          ${{ github.event.inputs.build_command }}
+        elif [ -f "yarn.lock" ]; then
+          echo "📦 Using yarn"
+          yarn install --frozen-lockfile
+          yarn build
+        elif [ -f "pnpm-lock.yaml" ]; then
+          echo "📦 Using pnpm"
+          npm install -g pnpm
+          pnpm install --frozen-lockfile
+          pnpm build
+        else
+          echo "⚠️ No package manager detected, running build command directly"
+          ${{ github.event.inputs.build_command }}
+        fi
+        
+        echo "✅ Build completed"
+        BUILD_DIR="${{ github.event.inputs.build_directory }}"
+        if [ -d "$BUILD_DIR" ]; then
+          echo "📁 Build directory contents:"
+          ls -la "$BUILD_DIR"
+        else
+          echo "❌ Build directory not found: $BUILD_DIR"
+          exit 1
+        fi
+    
+    # Setup Terraform CLI (needed to get outputs)
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ github.event.inputs.aws_region }}
+    
