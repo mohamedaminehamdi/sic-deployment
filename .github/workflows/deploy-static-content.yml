@@ -129,3 +129,133 @@ jobs:
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         aws-region: ${{ github.event.inputs.aws_region }}
     
+    # Download Terraform state to get outputs
+    - name: 📥 Download Terraform State
+      uses: actions/download-artifact@v4
+      with:
+        name: terraform-state-static-${{ github.event.inputs.project_name }}
+        path: ./deployments/static/
+      continue-on-error: true
+    
+    # Initialize Terraform to read outputs
+    - name: 🔄 Terraform Init
+      working-directory: ./deployments/static
+      run: terraform init
+    
+    # Get deployment information
+    - name: 📋 Get Deployment Info
+      working-directory: ./deployments/static
+      run: |
+        # Try to get outputs from Terraform state
+        BUCKET_NAME=""
+        DISTRIBUTION_ID=""
+        WEBSITE_URL=""
+        
+        if [ -f "terraform.tfstate" ] && [ -s "terraform.tfstate" ]; then
+          BUCKET_NAME=$(terraform output -raw bucket_name 2>/dev/null || echo "")
+          DISTRIBUTION_ID=$(terraform output -raw cloudfront_distribution_id 2>/dev/null || echo "")
+          WEBSITE_URL=$(terraform output -raw website_url 2>/dev/null || echo "")
+        fi
+        
+        # If Terraform outputs are not available, try to find resources by name
+        if [ -z "$BUCKET_NAME" ]; then
+          echo "⚠️ Terraform state not found, attempting to find resources..."
+          
+          # Look for S3 bucket by project name
+          BUCKET_NAME=$(aws s3api list-buckets --query "Buckets[?contains(Name, '${{ github.event.inputs.project_name }}')].Name" --output text | head -1)
+          
+          # Look for CloudFront distribution by comment/origin
+          if [ -n "$BUCKET_NAME" ]; then
+            DISTRIBUTION_ID=$(aws cloudfront list-distributions --query "DistributionList.Items[?Origins.Items[?DomainName=='$BUCKET_NAME.s3.amazonaws.com']].Id" --output text | head -1)
+          fi
+        fi
+        
+        if [ -z "$BUCKET_NAME" ]; then
+          echo "❌ Could not find S3 bucket for project: ${{ github.event.inputs.project_name }}"
+          echo "Available buckets:"
+          aws s3api list-buckets --query "Buckets[].Name" --output table
+          exit 1
+        fi
+        
+        echo "BUCKET_NAME=$BUCKET_NAME" >> $GITHUB_ENV
+        echo "DISTRIBUTION_ID=$DISTRIBUTION_ID" >> $GITHUB_ENV
+        echo "WEBSITE_URL=$WEBSITE_URL" >> $GITHUB_ENV
+        
+        echo "✅ Found deployment resources:"
+        echo "🪣 S3 Bucket: $BUCKET_NAME"
+        echo "☁️ CloudFront Distribution: $DISTRIBUTION_ID"
+        echo "🌐 Website URL: $WEBSITE_URL"
+    
+    # Deploy static files to S3
+    - name: 📤 Deploy to S3
+      run: |
+        BUILD_DIR="${{ github.event.inputs.build_directory }}"
+        
+        echo "🚀 Deploying static files..."
+        echo "📁 Build Directory: $BUILD_DIR"
+        echo "🪣 S3 Bucket: ${{ env.BUCKET_NAME }}"
+        
+        # Check if build directory exists
+        if [ ! -d "$BUILD_DIR" ]; then
+          echo "❌ Build directory not found: $BUILD_DIR"
+          echo "Available directories:"
+          ls -la ./
+          exit 1
+        fi
+        
+        # Sync static assets with long cache
+        echo "📤 Uploading static assets (CSS, JS, images)..."
+        aws s3 sync "$BUILD_DIR" "s3://${{ env.BUCKET_NAME }}" \
+          --delete \
+          --cache-control "public, max-age=31536000, immutable" \
+          --exclude "*.html" \
+          --exclude "service-worker.js" \
+          --exclude "manifest.json" \
+          --exclude "robots.txt" \
+          --exclude "sitemap.xml"
+        
+        # Sync HTML and special files with short cache
+        echo "📄 Uploading HTML files and service worker..."
+        aws s3 sync "$BUILD_DIR" "s3://${{ env.BUCKET_NAME }}" \
+          --cache-control "public, max-age=0, must-revalidate" \
+          --include "*.html" \
+          --include "service-worker.js" \
+          --include "manifest.json" \
+          --include "robots.txt" \
+          --include "sitemap.xml"
+        
+        # Set correct content types for better performance
+        echo "🔧 Setting content types..."
+        
+        # CSS files
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}" "s3://${{ env.BUCKET_NAME }}" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "text/css" \
+          --cache-control "public, max-age=31536000, immutable" \
+          --include "*.css" 2>/dev/null || true
+        
+        # JavaScript files
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}" "s3://${{ env.BUCKET_NAME }}" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "application/javascript" \
+          --cache-control "public, max-age=31536000, immutable" \
+          --include "*.js" \
+          --exclude "service-worker.js" 2>/dev/null || true
+        
+        # Service Worker (short cache)
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}/service-worker.js" "s3://${{ env.BUCKET_NAME }}/service-worker.js" \
+          --metadata-directive REPLACE \
+          --content-type "application/javascript" \
+          --cache-control "public, max-age=0, must-revalidate" 2>/dev/null || true
+        
+        # JSON files
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}" "s3://${{ env.BUCKET_NAME }}" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "application/json" \
+          --include "*.json" 2>/dev/null || true
+        
+        echo "✅ Files uploaded successfully"
+    
