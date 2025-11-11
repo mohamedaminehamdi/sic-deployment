@@ -1,0 +1,79 @@
+name: 🌐 Deploy Static Website
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name (unique identifier)'
+        required: true
+        default: 'my-portfolio'
+        type: string
+      
+      aws_region:
+        description: 'AWS Region'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      domain_name:
+        description: 'Root domain (e.g., example.com)'
+        required: true
+        type: string
+      
+      subdomain_name:
+        description: 'Subdomain for static site (e.g., portfolio.example.com)'
+        required: true
+        type: string
+      
+      create_hosted_zone:
+        description: 'Create new Route53 hosted zone?'
+        required: true
+        default: false
+        type: boolean
+      
+      build_command:
+        description: 'Build command for your static site'
+        required: false
+        default: 'npm run build'
+        type: string
+      
+      build_directory:
+        description: 'Build output directory'
+        required: false
+        default: './build'
+        type: string
+      
+      node_version:
+        description: 'Node.js version (if needed)'
+        required: false
+        default: '18'
+        type: choice
+        options:
+          - '16'
+          - '18'
+          - '20'
+      
+      skip_build:
+        description: 'Skip build step (infrastructure only)'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  TF_VAR_project_name: ${{ github.event.inputs.project_name }}
+  TF_VAR_aws_region: ${{ github.event.inputs.aws_region }}
+  TF_VAR_domain_name: ${{ github.event.inputs.domain_name }}
+  TF_VAR_subdomain_name: ${{ github.event.inputs.subdomain_name }}
+  TF_VAR_create_hosted_zone: ${{ github.event.inputs.create_hosted_zone }}
+
