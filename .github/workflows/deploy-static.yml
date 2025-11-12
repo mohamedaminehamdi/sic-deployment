@@ -77,3 +77,116 @@ env:
   TF_VAR_subdomain_name: ${{ github.event.inputs.subdomain_name }}
   TF_VAR_create_hosted_zone: ${{ github.event.inputs.create_hosted_zone }}
 
+jobs:
+  deploy:
+    name: 'Deploy Static Website'
+    runs-on: ubuntu-latest
+    
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./deployments/static
+    
+    steps:
+    # Checkout the repository
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Node.js if build is needed
+    - name: 📦 Setup Node.js
+      if: ${{ !github.event.inputs.skip_build }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ github.event.inputs.node_version }}
+        cache: 'npm'
+    
+    # Install dependencies and build
+    - name: 🏗️ Build Static Site
+      if: ${{ !github.event.inputs.skip_build }}
+      working-directory: ./
+      run: |
+        echo "🔍 Detecting package manager..."
+        if [ -f "package-lock.json" ]; then
+          echo "📦 Using npm"
+          npm ci
+          ${{ github.event.inputs.build_command }}
+        elif [ -f "yarn.lock" ]; then
+          echo "📦 Using yarn"
+          yarn install --frozen-lockfile
+          yarn build
+        elif [ -f "pnpm-lock.yaml" ]; then
+          echo "📦 Using pnpm"
+          npm install -g pnpm
+          pnpm install --frozen-lockfile
+          pnpm build
+        else
+          echo "⚠️ No package manager detected, running build command directly"
+          ${{ github.event.inputs.build_command }}
+        fi
+        
+        echo "✅ Build completed"
+        ls -la ${{ github.event.inputs.build_directory }}
+    
+    # Setup Terraform CLI
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ github.event.inputs.aws_region }}
+    
+    # Initialize Terraform
+    - name: 🔄 Terraform Init
+      run: terraform init
+    
+    # Format Terraform files
+    - name: 🎨 Terraform Format
+      run: terraform fmt -check -recursive
+      continue-on-error: true
+    
+    # Validate Terraform configuration
+    - name: ✅ Terraform Validate  
+      run: terraform validate
+    
+    # Generate Terraform plan
+    - name: 📋 Terraform Plan
+      run: |
+        terraform plan \
+          -var="project_name=${{ github.event.inputs.project_name }}" \
+          -var="aws_region=${{ github.event.inputs.aws_region }}" \
+          -var="domain_name=${{ github.event.inputs.domain_name }}" \
+          -var="subdomain_name=${{ github.event.inputs.subdomain_name }}" \
+          -var="create_hosted_zone=${{ github.event.inputs.create_hosted_zone }}" \
+          -out=tfplan
+    
+    # Apply Terraform plan
+    - name: 🚀 Terraform Apply
+      run: terraform apply -auto-approve tfplan
+    
+    # Deploy static files to S3
+    - name: 📦 Deploy Static Files
+      if: ${{ !github.event.inputs.skip_build }}
+      run: |
+        # Get S3 bucket name from Terraform output
+        BUCKET_NAME=$(terraform output -raw bucket_name)
+        BUILD_DIR="${{ github.event.inputs.build_directory }}"
+        
+        echo "🚀 Deploying static files..."
+        echo "📁 Build Directory: $BUILD_DIR"
+        echo "🪣 S3 Bucket: $BUCKET_NAME"
+        
+        # Check if build directory exists
+        if [ ! -d "../../$BUILD_DIR" ]; then
+          echo "❌ Build directory not found: $BUILD_DIR"
+          echo "Available directories:"
+          ls -la ../../
+          exit 1
+        fi
+        
