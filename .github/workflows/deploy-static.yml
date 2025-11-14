@@ -258,3 +258,39 @@ jobs:
         echo "- ✅ Gzip Compression" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         
+        if [ "${{ github.event.inputs.create_hosted_zone }}" = "true" ]; then
+          NAMESERVERS=$(terraform output -json route53_name_servers | jq -r '.[]')
+          echo "### 🌐 DNS Configuration:" >> $GITHUB_STEP_SUMMARY
+          echo "Update your domain's nameservers to:" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "$NAMESERVERS" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+        fi
+        
+        echo "### 📋 Next Steps:" >> $GITHUB_STEP_SUMMARY
+        echo "1. 🕐 Wait 5-15 minutes for CloudFront distribution to deploy globally" >> $GITHUB_STEP_SUMMARY
+        echo "2. 🌐 Visit your website: https://${{ github.event.inputs.subdomain_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "3. 🔄 For updates, re-run this workflow or use the deployment script" >> $GITHUB_STEP_SUMMARY
+        echo "4. 💰 Monitor costs in AWS Cost Explorer" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 💡 Tips:" >> $GITHUB_STEP_SUMMARY
+        echo "- Use the **deploy-static-content** workflow for content-only updates" >> $GITHUB_STEP_SUMMARY
+        echo "- Cache invalidation happens automatically" >> $GITHUB_STEP_SUMMARY
+        echo "- Static websites are very cost-effective (~$0.50-3.00/month)" >> $GITHUB_STEP_SUMMARY
+        
+        # Console output
+        echo "🎉 Static website deployed successfully!"
+        echo "🌐 Website URL: https://${{ github.event.inputs.subdomain_name }}"
+        echo "☁️ CloudFront URL: https://$CLOUDFRONT_URL"
+    
+    # Save Terraform state
+    - name: 💾 Upload Terraform State
+      uses: actions/upload-artifact@v4
+      with:
+        name: terraform-state-static-${{ github.event.inputs.project_name }}
+        path: |
+          deployments/static/terraform.tfstate
+          deployments/static/terraform.tfstate.backup
+          deployments/static/.terraform/
+        retention-days: 30

@@ -1,0 +1,73 @@
+name: 🖥️ Deploy EC2 Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name'
+        required: true
+        default: 'my-web-app'
+        type: string
+      
+      aws_region:
+        description: 'AWS Region'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      instance_type:
+        description: 'EC2 Instance Type'
+        required: true
+        default: 't3.micro'
+        type: choice
+        options:
+          - t3.nano
+          - t3.micro
+          - t3.small
+          - t3.medium
+          - t3.large
+      
+      domain_name:
+        description: 'Root domain (e.g., example.com)'
+        required: true
+        type: string
+      
+      subdomain_name:
+        description: 'Subdomain for app (e.g., app.example.com)'
+        required: true
+        type: string
+      
+      ecr_repository:
+        description: 'ECR Repository URI'
+        required: true
+        type: string
+        default: '123456789012.dkr.ecr.us-west-2.amazonaws.com/my-app'
+      
+      container_port:
+        description: 'Container Port'
+        required: true
+        default: '3000'
+        type: string
+      
+      ssl_email:
+        description: 'Email for SSL certificate'
+        required: true
+        type: string
+      
+      create_hosted_zone:
+        description: 'Create new Route53 hosted zone?'
+        required: true
+        default: false
+        type: boolean
+      
