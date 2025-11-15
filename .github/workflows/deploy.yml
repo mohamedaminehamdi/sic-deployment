@@ -71,3 +71,66 @@ on:
         default: false
         type: boolean
       
+      ssh_allowed_cidr_blocks:
+        description: 'SSH allowed CIDR blocks (comma-separated) - SECURITY: Use specific IPs, not 0.0.0.0/0'
+        required: true
+        default: '0.0.0.0/0'
+        type: string
+
+env:
+  TF_VAR_project_name: ${{ github.event.inputs.project_name }}
+  TF_VAR_aws_region: ${{ github.event.inputs.aws_region }}
+  TF_VAR_instance_type: ${{ github.event.inputs.instance_type }}
+  TF_VAR_domain_name: ${{ github.event.inputs.domain_name }}
+  TF_VAR_subdomain_name: ${{ github.event.inputs.subdomain_name }}
+  TF_VAR_ecr_repository: ${{ github.event.inputs.ecr_repository }}
+  TF_VAR_container_port: ${{ github.event.inputs.container_port }}
+  TF_VAR_ssl_email: ${{ github.event.inputs.ssl_email }}
+  TF_VAR_create_hosted_zone: ${{ github.event.inputs.create_hosted_zone }}
+
+jobs:
+  terraform:
+    name: 'Terraform Deploy'
+    runs-on: ubuntu-latest
+    
+    # Use the Bash shell regardless whether the GitHub Actions runner is ubuntu-latest, macos-latest, or windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./deployments/ec2
+    
+    steps:
+    # Checkout the repository to the GitHub Actions runner
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Terraform CLI
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ github.event.inputs.aws_region }}
+    
+    # Process SSH CIDR blocks
+    - name: 🔧 Process SSH CIDR blocks
+      run: |
+        if [ -n "${{ github.event.inputs.ssh_allowed_cidr_blocks }}" ]; then
+          # Convert comma-separated string to JSON array
+          CIDR_BLOCKS=$(echo "${{ github.event.inputs.ssh_allowed_cidr_blocks }}" | sed 's/,/","/g' | sed 's/^/["/' | sed 's/$/"]/')
+          echo "TF_VAR_ssh_allowed_cidr_blocks=$CIDR_BLOCKS" >> $GITHUB_ENV
+        else
+          echo 'TF_VAR_ssh_allowed_cidr_blocks=["0.0.0.0/0"]' >> $GITHUB_ENV
+        fi
+    
+    # Initialize Terraform
+    - name: 🔄 Terraform Init
+      run: terraform init
+    
