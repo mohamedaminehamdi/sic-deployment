@@ -134,3 +134,72 @@ jobs:
     - name: 🔄 Terraform Init
       run: terraform init
     
+    # Format Terraform files
+    - name: 🎨 Terraform Format
+      run: terraform fmt -check -recursive
+      continue-on-error: true
+    
+    # Validate Terraform configuration
+    - name: ✅ Terraform Validate  
+      run: terraform validate
+    
+    # Generate Terraform plan
+    - name: 📋 Terraform Plan
+      run: |
+        terraform plan \
+          -var="project_name=${{ github.event.inputs.project_name }}" \
+          -var="aws_region=${{ github.event.inputs.aws_region }}" \
+          -var="instance_type=${{ github.event.inputs.instance_type }}" \
+          -var="domain_name=${{ github.event.inputs.domain_name }}" \
+          -var="subdomain_name=${{ github.event.inputs.subdomain_name }}" \
+          -var="ecr_repository=${{ github.event.inputs.ecr_repository }}" \
+          -var="container_port=${{ github.event.inputs.container_port }}" \
+          -var="ssl_email=${{ github.event.inputs.ssl_email }}" \
+          -var="create_hosted_zone=${{ github.event.inputs.create_hosted_zone }}" \
+          -var="ssh_allowed_cidr_blocks=${{ env.TF_VAR_ssh_allowed_cidr_blocks }}" \
+          -out=tfplan
+    
+    # Apply Terraform plan
+    - name: 🚀 Terraform Apply
+      run: terraform apply -auto-approve tfplan
+    
+    # Output important information
+    - name: 📤 Terraform Outputs
+      run: |
+        echo "## 🎉 Deployment Completed!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🌐 Application URLs:" >> $GITHUB_STEP_SUMMARY
+        echo "- **HTTP**: http://${{ github.event.inputs.subdomain_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **HTTPS**: https://${{ github.event.inputs.subdomain_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🔧 Server Details:" >> $GITHUB_STEP_SUMMARY
+        echo "- **Public IP**: \`$(terraform output -raw public_ip)\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **SSH Command**: \`$(terraform output -raw ssh_command)\`" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🔒 Security Notes:" >> $GITHUB_STEP_SUMMARY
+        echo "- **SSH Access**: Limited to CIDR blocks: ${{ github.event.inputs.ssh_allowed_cidr_blocks }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **SSL Certificate**: Automatically configured via Let's Encrypt" >> $GITHUB_STEP_SUMMARY
+        echo "- **Private Key**: Available in workflow artifacts (download before they expire)" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 📋 Next Steps:" >> $GITHUB_STEP_SUMMARY
+        echo "1. Wait 5-10 minutes for complete setup" >> $GITHUB_STEP_SUMMARY
+        echo "2. If SSL setup failed, SSH in and run: \`sudo /opt/setup-ssl.sh\`" >> $GITHUB_STEP_SUMMARY
+        echo "3. Check application logs: \`docker logs ${{ github.event.inputs.project_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "4. **Security**: Review [SECURITY.md](https://github.com/${{ github.repository }}/blob/main/SECURITY.md) for production hardening" >> $GITHUB_STEP_SUMMARY
+        
+        # Also output to console
+        echo "🎉 Deployment completed!"
+        echo "🌐 Application URL: https://${{ github.event.inputs.subdomain_name }}"
+        echo "🔑 SSH: $(terraform output -raw ssh_command)"
+    
+    # Save state for destroy workflow
+    - name: 💾 Upload Terraform State
+      uses: actions/upload-artifact@v4
+      with:
+        name: terraform-state-ec2-${{ github.event.inputs.project_name }}
+        path: |
+          deployments/ec2/terraform.tfstate
+          deployments/ec2/terraform.tfstate.backup
+          deployments/ec2/.terraform/
+          deployments/ec2/*.pem
+        retention-days: 30
