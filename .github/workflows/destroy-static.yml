@@ -92,3 +92,64 @@ jobs:
     - name: 🔄 Terraform Init
       run: terraform init
     
+    # Import existing resources if state is missing
+    - name: 🔍 Check and Recover State
+      run: |
+        if [ ! -f "terraform.tfstate" ] || [ ! -s "terraform.tfstate" ]; then
+          echo "⚠️ Terraform state not found or empty. Attempting to recover..."
+          
+          # Try to find resources by project name
+          echo "🔍 Searching for resources with project name: ${{ github.event.inputs.project_name }}"
+          
+          # Look for S3 bucket
+          BUCKET_NAME=$(aws s3api list-buckets --query "Buckets[?contains(Name, '${{ github.event.inputs.project_name }}')].Name" --output text)
+          if [ -n "$BUCKET_NAME" ]; then
+            echo "Found S3 bucket: $BUCKET_NAME"
+            echo "⚠️ Manual cleanup may be required"
+          fi
+          
+          # Look for CloudFront distributions
+          aws cloudfront list-distributions --query "DistributionList.Items[?Comment && contains(Comment, '${{ github.event.inputs.project_name }}')].{Id:Id,Comment:Comment}" --output table || true
+          
+          echo "⚠️ State recovery not fully automated. Some resources may need manual cleanup."
+        else
+          echo "✅ Terraform state found"
+        fi
+    
+    # Empty S3 bucket before destruction
+    - name: 🗑️ Empty S3 Bucket
+      run: |
+        # Get bucket name from Terraform state or try to find it
+        BUCKET_NAME=""
+        
+        if [ -f "terraform.tfstate" ] && [ -s "terraform.tfstate" ]; then
+          BUCKET_NAME=$(terraform output -raw bucket_name 2>/dev/null || echo "")
+        fi
+        
+        if [ -z "$BUCKET_NAME" ]; then
+          # Try to find bucket by project name
+          BUCKET_NAME=$(aws s3api list-buckets --query "Buckets[?contains(Name, '${{ github.event.inputs.project_name }}')].Name" --output text | head -1)
+        fi
+        
+        if [ -n "$BUCKET_NAME" ]; then
+          echo "🗑️ Emptying S3 bucket: $BUCKET_NAME"
+          
+          # Delete all objects
+          aws s3 rm "s3://$BUCKET_NAME" --recursive || true
+          
+          # Delete all object versions (if versioning is enabled)
+          aws s3api delete-objects \
+            --bucket "$BUCKET_NAME" \
+            --delete "$(aws s3api list-object-versions \
+              --bucket "$BUCKET_NAME" \
+              --output json \
+              --query '{Objects: Versions[].{Key:Key,VersionId:VersionId}}')" 2>/dev/null || true
+          
+          # Delete all delete markers
+          aws s3api delete-objects \
+            --bucket "$BUCKET_NAME" \
+            --delete "$(aws s3api list-object-versions \
+              --bucket "$BUCKET_NAME" \
+              --output json \
+              --query '{Objects: DeleteMarkers[].{Key:Key,VersionId:VersionId}}')" 2>/dev/null || true
+          
