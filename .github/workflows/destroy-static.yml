@@ -153,3 +153,94 @@ jobs:
               --output json \
               --query '{Objects: DeleteMarkers[].{Key:Key,VersionId:VersionId}}')" 2>/dev/null || true
           
+          echo "✅ S3 bucket emptied"
+        else
+          echo "⚠️ No S3 bucket found for project: ${{ github.event.inputs.project_name }}"
+        fi
+    
+    # Generate Terraform destroy plan
+    - name: 📋 Terraform Destroy Plan
+      run: |
+        terraform plan -destroy \
+          -var="project_name=${{ github.event.inputs.project_name }}" \
+          -var="aws_region=${{ github.event.inputs.aws_region }}" \
+          -var="domain_name=placeholder.com" \
+          -var="subdomain_name=placeholder.placeholder.com" \
+          -var="create_hosted_zone=false" \
+          -out=destroy-plan
+      continue-on-error: true
+    
+    # Execute Terraform destroy
+    - name: 💥 Terraform Destroy
+      run: |
+        if [ -f "destroy-plan" ]; then
+          terraform apply -auto-approve destroy-plan
+        else
+          echo "⚠️ Destroy plan not found, attempting direct destroy..."
+          terraform destroy -auto-approve \
+            -var="project_name=${{ github.event.inputs.project_name }}" \
+            -var="aws_region=${{ github.event.inputs.aws_region }}" \
+            -var="domain_name=placeholder.com" \
+            -var="subdomain_name=placeholder.placeholder.com" \
+            -var="create_hosted_zone=false"
+        fi
+    
+    # Manual cleanup of any remaining resources
+    - name: 🧹 Manual Cleanup Check
+      run: |
+        echo "🔍 Checking for any remaining resources..."
+        
+        # Check for S3 buckets
+        REMAINING_BUCKETS=$(aws s3api list-buckets --query "Buckets[?contains(Name, '${{ github.event.inputs.project_name }}')].Name" --output text)
+        if [ -n "$REMAINING_BUCKETS" ]; then
+          echo "⚠️ Remaining S3 buckets found:"
+          echo "$REMAINING_BUCKETS"
+          echo "These may need manual deletion if they contain objects."
+        fi
+        
+        # Check for CloudFront distributions
+        echo "🔍 Checking CloudFront distributions..."
+        aws cloudfront list-distributions --query "DistributionList.Items[?Comment && contains(Comment, '${{ github.event.inputs.project_name }}')].{Id:Id,Status:Status,Comment:Comment}" --output table || true
+        
+        echo "✅ Cleanup check completed"
+    
+    # Output destruction summary
+    - name: 📤 Destruction Summary
+      run: |
+        echo "## 💥 Static Website Destroyed!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🗑️ Resources Removed:" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ S3 Bucket (static files)" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ CloudFront Distribution (CDN)" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ SSL Certificate (ACM)" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Route53 Records (DNS)" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### ⚠️ Important Notes:" >> $GITHUB_STEP_SUMMARY
+        echo "- **CloudFront**: Distribution deletion can take 15-20 minutes" >> $GITHUB_STEP_SUMMARY
+        echo "- **SSL Certificate**: May remain if used by other resources" >> $GITHUB_STEP_SUMMARY
+        echo "- **Route53**: Hosted zone may remain if \`create_hosted_zone=false\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **Billing**: Small charges may continue until CloudFront fully deletes" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🔍 Manual Verification:" >> $GITHUB_STEP_SUMMARY
+        echo "Check AWS Console to verify all resources are deleted:" >> $GITHUB_STEP_SUMMARY
+        echo "- [S3 Console](https://console.aws.amazon.com/s3/)" >> $GITHUB_STEP_SUMMARY
+        echo "- [CloudFront Console](https://console.aws.amazon.com/cloudfront/)" >> $GITHUB_STEP_SUMMARY
+        echo "- [Route53 Console](https://console.aws.amazon.com/route53/)" >> $GITHUB_STEP_SUMMARY
+        echo "- [ACM Console](https://console.aws.amazon.com/acm/)" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 💰 Cost Impact:" >> $GITHUB_STEP_SUMMARY
+        echo "- Monthly costs for this project should drop to ~$0" >> $GITHUB_STEP_SUMMARY
+        echo "- Monitor AWS Cost Explorer for confirmation" >> $GITHUB_STEP_SUMMARY
+        echo "- Any remaining charges are likely from other resources" >> $GITHUB_STEP_SUMMARY
+        
+        # Console output
+        echo "💥 Static website infrastructure destroyed!"
+        echo "⚠️ CloudFront distribution deletion may take 15-20 minutes to complete"
+        echo "🔍 Verify all resources are deleted in AWS Console"
+    
+    # Clean up artifacts
+    - name: 🧹 Clean Up Artifacts
+      uses: geekyeggo/delete-artifact@v5
+      with:
+        name: terraform-state-static-${{ github.event.inputs.project_name }}
+        failOnError: false
