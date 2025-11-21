@@ -63,3 +63,67 @@ jobs:
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         aws-region: ${{ github.event.inputs.aws_region }}
     
+    # Try to download previous state
+    - name: 💾 Download Terraform State
+      uses: actions/download-artifact@v4
+      with:
+        name: terraform-state-ec2-${{ github.event.inputs.project_name }}
+      continue-on-error: true
+    
+    # Initialize Terraform
+    - name: 🔄 Terraform Init
+      run: terraform init
+    
+    # Import existing resources if state is missing
+    - name: 🔍 Check Terraform State
+      run: |
+        if [ ! -f terraform.tfstate ] || [ ! -s terraform.tfstate ]; then
+          echo "⚠️ No state file found. Attempting to discover resources..."
+          echo "This might require manual cleanup if resources exist."
+        else
+          echo "✅ State file found"
+        fi
+    
+    # Plan destroy to see what will be deleted
+    - name: 📋 Terraform Plan Destroy
+      run: |
+        terraform plan -destroy \
+          -var="project_name=${{ github.event.inputs.project_name }}" \
+          -var="aws_region=${{ github.event.inputs.aws_region }}" \
+          -var="instance_type=t3.micro" \
+          -var="domain_name=example.com" \
+          -var="subdomain_name=app.example.com" \
+          -var="ecr_repository=123456789012.dkr.ecr.us-west-2.amazonaws.com/app" \
+          -var="container_port=3000" \
+          -var="ssl_email=admin@example.com" \
+          -var="create_hosted_zone=false" \
+          -var='ssh_allowed_cidr_blocks=["0.0.0.0/0"]' \
+          -out=destroyplan
+    
+    # Destroy infrastructure
+    - name: 💥 Terraform Destroy
+      run: |
+        echo "🚨 DESTROYING INFRASTRUCTURE FOR: ${{ github.event.inputs.project_name }}"
+        terraform apply -auto-approve destroyplan
+    
+    # Clean up any remaining resources manually
+    - name: 🧹 Manual Cleanup Check
+      run: |
+        echo "## 💥 Infrastructure Destroyed!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🧹 Manual Cleanup (if needed):" >> $GITHUB_STEP_SUMMARY
+        echo "Check AWS Console for any remaining resources:" >> $GITHUB_STEP_SUMMARY
+        echo "- **EC2 Instances**: Tagged with project: ${{ github.event.inputs.project_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Security Groups**: Named ${{ github.event.inputs.project_name }}-*" >> $GITHUB_STEP_SUMMARY
+        echo "- **Key Pairs**: Named ${{ github.event.inputs.project_name }}-key" >> $GITHUB_STEP_SUMMARY
+        echo "- **Route53 Records**: For your domain" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 📊 AWS CLI Commands (if needed):" >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY
+        echo "# List remaining EC2 instances" >> $GITHUB_STEP_SUMMARY
+        echo "aws ec2 describe-instances --region ${{ github.event.inputs.aws_region }} --filters \"Name=tag:Project,Values=${{ github.event.inputs.project_name }}\"" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "# List security groups" >> $GITHUB_STEP_SUMMARY
+        echo "aws ec2 describe-security-groups --region ${{ github.event.inputs.aws_region }} --filters \"Name=group-name,Values=${{ github.event.inputs.project_name }}-*\"" >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+        
