@@ -1,0 +1,67 @@
+name: 📋 Plan Static Website
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name'
+        required: true
+        default: 'my-portfolio'
+        type: string
+      
+      aws_region:
+        description: 'AWS Region'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      domain_name:
+        description: 'Root domain (e.g., example.com)'
+        required: true
+        type: string
+      
+      subdomain_name:
+        description: 'Subdomain for static site (e.g., portfolio.example.com)'
+        required: true
+        type: string
+      
+      create_hosted_zone:
+        description: 'Create new Route53 hosted zone?'
+        required: true
+        default: false
+        type: boolean
+
+  pull_request:
+    paths:
+      - 'deployments/static/**'
+      - '.github/workflows/plan-static.yml'
+      - '.github/workflows/deploy-static.yml'
+
+env:
+  TF_VAR_project_name: ${{ github.event.inputs.project_name || 'example-project' }}
+  TF_VAR_aws_region: ${{ github.event.inputs.aws_region || 'us-west-2' }}
+  TF_VAR_domain_name: ${{ github.event.inputs.domain_name || 'example.com' }}
+  TF_VAR_subdomain_name: ${{ github.event.inputs.subdomain_name || 'app.example.com' }}
+  TF_VAR_create_hosted_zone: ${{ github.event.inputs.create_hosted_zone || false }}
+
+jobs:
+  plan:
+    name: 'Plan Static Website Infrastructure'
+    runs-on: ubuntu-latest
+    
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./deployments/static
+    

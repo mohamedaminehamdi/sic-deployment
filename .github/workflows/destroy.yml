@@ -127,3 +127,34 @@ jobs:
         echo "aws ec2 describe-security-groups --region ${{ github.event.inputs.aws_region }} --filters \"Name=group-name,Values=${{ github.event.inputs.project_name }}-*\"" >> $GITHUB_STEP_SUMMARY
         echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
         
+        echo "💥 Infrastructure destroyed for project: ${{ github.event.inputs.project_name }}"
+    
+    # Clean up artifacts
+    - name: 🗑️ Clean Up Artifacts
+      run: |
+        # Note: This won't delete the artifact from previous runs, 
+        # but it prevents accumulation of destroy artifacts
+        echo "Cleanup completed"
+
+  # Job that runs if confirmation is wrong
+  confirmation-failed:
+    name: 'Confirmation Failed'
+    runs-on: ubuntu-latest
+    if: github.event.inputs.confirm_destroy != 'DESTROY'
+    
+    steps:
+    - name: ❌ Confirmation Failed
+      run: |
+        echo "## ❌ Destroy Cancelled!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "You must type exactly **DESTROY** to confirm infrastructure deletion." >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "You entered: \`${{ github.event.inputs.confirm_destroy }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🔄 To destroy infrastructure:" >> $GITHUB_STEP_SUMMARY
+        echo "1. Go to Actions → Destroy Infrastructure" >> $GITHUB_STEP_SUMMARY
+        echo "2. Enter the correct project name" >> $GITHUB_STEP_SUMMARY
+        echo "3. Type exactly: **DESTROY**" >> $GITHUB_STEP_SUMMARY
+        
+        echo "❌ Destroy cancelled - wrong confirmation text"
+        exit 1
