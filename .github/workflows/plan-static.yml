@@ -65,3 +65,70 @@ jobs:
         shell: bash
         working-directory: ./deployments/static
     
+    steps:
+    # Checkout the repository
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Terraform CLI
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ env.TF_VAR_aws_region }}
+    
+    # Initialize Terraform
+    - name: 🔄 Terraform Init
+      run: terraform init
+    
+    # Format Terraform files
+    - name: 🎨 Terraform Format Check
+      run: |
+        if ! terraform fmt -check -recursive; then
+          echo "❌ Terraform files are not formatted correctly"
+          echo "Run 'terraform fmt -recursive' to fix formatting issues"
+          terraform fmt -diff -recursive
+          exit 1
+        fi
+        echo "✅ Terraform files are properly formatted"
+    
+    # Validate Terraform configuration
+    - name: ✅ Terraform Validate
+      run: |
+        terraform validate
+        echo "✅ Terraform configuration is valid"
+    
+    # Security scan with tfsec
+    - name: 🔒 Security Scan (tfsec)
+      uses: aquasecurity/tfsec-action@v1.0.3
+      with:
+        working_directory: ./deployments/static
+        soft_fail: true
+    
+    # Generate and display Terraform plan
+    - name: 📋 Terraform Plan
+      run: |
+        terraform plan \
+          -var="project_name=${{ env.TF_VAR_project_name }}" \
+          -var="aws_region=${{ env.TF_VAR_aws_region }}" \
+          -var="domain_name=${{ env.TF_VAR_domain_name }}" \
+          -var="subdomain_name=${{ env.TF_VAR_subdomain_name }}" \
+          -var="create_hosted_zone=${{ env.TF_VAR_create_hosted_zone }}" \
+          -out=tfplan
+        
+        echo "✅ Terraform plan generated successfully"
+    
+    # Show plan details
+    - name: 📊 Plan Analysis
+      run: |
+        echo "## 📋 Terraform Plan Summary" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
