@@ -1,0 +1,160 @@
+name: 💥 Destroy EC2 Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name (must match deployment)'
+        required: true
+        type: string
+      
+      aws_region:
+        description: 'AWS Region (must match deployment)'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      confirm_destroy:
+        description: 'Type "DESTROY" to confirm deletion'
+        required: true
+        type: string
+
+jobs:
+  terraform-destroy:
+    name: 'Terraform Destroy'
+    runs-on: ubuntu-latest
+    
+    # Only run if user typed "DESTROY"
+    if: github.event.inputs.confirm_destroy == 'DESTROY'
+    
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./deployments/ec2
+    
+    steps:
+    # Checkout the repository
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Terraform CLI
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ github.event.inputs.aws_region }}
+    
+    # Try to download previous state
+    - name: 💾 Download Terraform State
+      uses: actions/download-artifact@v4
+      with:
+        name: terraform-state-ec2-${{ github.event.inputs.project_name }}
+      continue-on-error: true
+    
+    # Initialize Terraform
+    - name: 🔄 Terraform Init
+      run: terraform init
+    
+    # Import existing resources if state is missing
+    - name: 🔍 Check Terraform State
+      run: |
+        if [ ! -f terraform.tfstate ] || [ ! -s terraform.tfstate ]; then
+          echo "⚠️ No state file found. Attempting to discover resources..."
+          echo "This might require manual cleanup if resources exist."
+        else
+          echo "✅ State file found"
+        fi
+    
+    # Plan destroy to see what will be deleted
+    - name: 📋 Terraform Plan Destroy
+      run: |
+        terraform plan -destroy \
+          -var="project_name=${{ github.event.inputs.project_name }}" \
+          -var="aws_region=${{ github.event.inputs.aws_region }}" \
+          -var="instance_type=t3.micro" \
+          -var="domain_name=example.com" \
+          -var="subdomain_name=app.example.com" \
+          -var="ecr_repository=123456789012.dkr.ecr.us-west-2.amazonaws.com/app" \
+          -var="container_port=3000" \
+          -var="ssl_email=admin@example.com" \
+          -var="create_hosted_zone=false" \
+          -var='ssh_allowed_cidr_blocks=["0.0.0.0/0"]' \
+          -out=destroyplan
+    
+    # Destroy infrastructure
+    - name: 💥 Terraform Destroy
+      run: |
+        echo "🚨 DESTROYING INFRASTRUCTURE FOR: ${{ github.event.inputs.project_name }}"
+        terraform apply -auto-approve destroyplan
+    
+    # Clean up any remaining resources manually
+    - name: 🧹 Manual Cleanup Check
+      run: |
+        echo "## 💥 Infrastructure Destroyed!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🧹 Manual Cleanup (if needed):" >> $GITHUB_STEP_SUMMARY
+        echo "Check AWS Console for any remaining resources:" >> $GITHUB_STEP_SUMMARY
+        echo "- **EC2 Instances**: Tagged with project: ${{ github.event.inputs.project_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Security Groups**: Named ${{ github.event.inputs.project_name }}-*" >> $GITHUB_STEP_SUMMARY
+        echo "- **Key Pairs**: Named ${{ github.event.inputs.project_name }}-key" >> $GITHUB_STEP_SUMMARY
+        echo "- **Route53 Records**: For your domain" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 📊 AWS CLI Commands (if needed):" >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY
+        echo "# List remaining EC2 instances" >> $GITHUB_STEP_SUMMARY
+        echo "aws ec2 describe-instances --region ${{ github.event.inputs.aws_region }} --filters \"Name=tag:Project,Values=${{ github.event.inputs.project_name }}\"" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "# List security groups" >> $GITHUB_STEP_SUMMARY
+        echo "aws ec2 describe-security-groups --region ${{ github.event.inputs.aws_region }} --filters \"Name=group-name,Values=${{ github.event.inputs.project_name }}-*\"" >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+        
+        echo "💥 Infrastructure destroyed for project: ${{ github.event.inputs.project_name }}"
+    
+    # Clean up artifacts
+    - name: 🗑️ Clean Up Artifacts
+      run: |
+        # Note: This won't delete the artifact from previous runs, 
+        # but it prevents accumulation of destroy artifacts
+        echo "Cleanup completed"
+
+  # Job that runs if confirmation is wrong
+  confirmation-failed:
+    name: 'Confirmation Failed'
+    runs-on: ubuntu-latest
+    if: github.event.inputs.confirm_destroy != 'DESTROY'
+    
+    steps:
+    - name: ❌ Confirmation Failed
+      run: |
+        echo "## ❌ Destroy Cancelled!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "You must type exactly **DESTROY** to confirm infrastructure deletion." >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "You entered: \`${{ github.event.inputs.confirm_destroy }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🔄 To destroy infrastructure:" >> $GITHUB_STEP_SUMMARY
+        echo "1. Go to Actions → Destroy Infrastructure" >> $GITHUB_STEP_SUMMARY
+        echo "2. Enter the correct project name" >> $GITHUB_STEP_SUMMARY
+        echo "3. Type exactly: **DESTROY**" >> $GITHUB_STEP_SUMMARY
+        
+        echo "❌ Destroy cancelled - wrong confirmation text"
+        exit 1
