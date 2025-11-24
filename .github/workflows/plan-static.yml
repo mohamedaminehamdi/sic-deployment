@@ -132,3 +132,67 @@ jobs:
         echo "## 📋 Terraform Plan Summary" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         
+        # Extract plan details
+        terraform show -no-color tfplan > plan_output.txt
+        
+        # Count resources
+        TO_CREATE=$(grep -c "# .* will be created" plan_output.txt || echo "0")
+        TO_UPDATE=$(grep -c "# .* will be updated" plan_output.txt || echo "0")
+        TO_DELETE=$(grep -c "# .* will be destroyed" plan_output.txt || echo "0")
+        
+        echo "### 📊 Resource Changes:" >> $GITHUB_STEP_SUMMARY
+        echo "- **To Create**: $TO_CREATE resources" >> $GITHUB_STEP_SUMMARY
+        echo "- **To Update**: $TO_UPDATE resources" >> $GITHUB_STEP_SUMMARY
+        echo "- **To Delete**: $TO_DELETE resources" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        # Expected resources for static website
+        echo "### 🏗️ Expected Static Website Resources:" >> $GITHUB_STEP_SUMMARY
+        echo "- **S3 Bucket** - Static file hosting" >> $GITHUB_STEP_SUMMARY
+        echo "- **CloudFront Distribution** - Global CDN" >> $GITHUB_STEP_SUMMARY
+        echo "- **ACM Certificate** - SSL/TLS certificate" >> $GITHUB_STEP_SUMMARY
+        echo "- **Route53 Records** - DNS configuration" >> $GITHUB_STEP_SUMMARY
+        if [ "${{ env.TF_VAR_create_hosted_zone }}" = "true" ]; then
+          echo "- **Route53 Hosted Zone** - DNS zone management" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "- **Random ID** - Unique bucket naming" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        # Configuration details
+        echo "### ⚙️ Configuration:" >> $GITHUB_STEP_SUMMARY
+        echo "- **Project Name**: \`${{ env.TF_VAR_project_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **AWS Region**: \`${{ env.TF_VAR_aws_region }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **Domain**: \`${{ env.TF_VAR_domain_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **Subdomain**: \`${{ env.TF_VAR_subdomain_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **Create Hosted Zone**: \`${{ env.TF_VAR_create_hosted_zone }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        # Cost estimation
+        echo "### 💰 Estimated Monthly Costs:" >> $GITHUB_STEP_SUMMARY
+        echo "- **S3 Storage**: ~$0.02 (first 50GB free)" >> $GITHUB_STEP_SUMMARY
+        echo "- **CloudFront**: ~$0.50-2.00 (first 1TB free)" >> $GITHUB_STEP_SUMMARY
+        if [ "${{ env.TF_VAR_create_hosted_zone }}" = "true" ]; then
+          echo "- **Route53 Hosted Zone**: $0.50" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "- **ACM Certificate**: Free" >> $GITHUB_STEP_SUMMARY
+        echo "- **Total**: ~$0.50-3.00/month" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        # Next steps
+        echo "### 📋 Next Steps:" >> $GITHUB_STEP_SUMMARY
+        if [ "$TO_CREATE" -gt "0" ] || [ "$TO_UPDATE" -gt "0" ]; then
+          echo "1. 🚀 Run the **Deploy Static Website** workflow to apply changes" >> $GITHUB_STEP_SUMMARY
+          echo "2. 🏗️ Build your static website (\`npm run build\`, etc.)" >> $GITHUB_STEP_SUMMARY
+          echo "3. 📤 Deploy content using the deployment script" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "- ✅ No changes detected - infrastructure is up to date" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        # Security notes
+        echo "### 🔒 Security Features:" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ HTTPS/SSL encryption via ACM" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Origin Access Control (OAC) for S3" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Secure S3 bucket policies" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ CloudFront security headers" >> $GITHUB_STEP_SUMMARY
+        
