@@ -1,0 +1,40 @@
+name: 📋 Plan EC2 Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name'
+        required: true
+        default: 'my-web-app'
+        type: string
+      
+      aws_region:
+        description: 'AWS Region'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      instance_type:
+        description: 'EC2 Instance Type'
+        required: true
+        default: 't3.micro'
+        type: choice
+        options:
+          - t3.nano
+          - t3.micro
+          - t3.small
+          - t3.medium
+          - t3.large
+      
