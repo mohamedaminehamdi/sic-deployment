@@ -38,3 +38,72 @@ on:
           - t3.medium
           - t3.large
       
+      domain_name:
+        description: 'Root domain (e.g., example.com)'
+        required: true
+        type: string
+      
+      subdomain_name:
+        description: 'Subdomain for app (e.g., app.example.com)'
+        required: true
+        type: string
+      
+      ecr_repository:
+        description: 'ECR Repository URI'
+        required: true
+        type: string
+        default: '123456789012.dkr.ecr.us-west-2.amazonaws.com/my-app'
+      
+      container_port:
+        description: 'Container Port'
+        required: true
+        default: '3000'
+        type: string
+      
+      ssl_email:
+        description: 'Email for SSL certificate'
+        required: true
+        type: string
+      
+      create_hosted_zone:
+        description: 'Create new Route53 hosted zone?'
+        required: true
+        default: false
+        type: boolean
+
+  pull_request:
+    paths:
+      - 'deployments/ec2/**'
+      - '.github/workflows/plan.yml'
+      - '.github/workflows/deploy.yml'
+
+jobs:
+  terraform-plan:
+    name: 'Terraform Plan'
+    runs-on: ubuntu-latest
+    
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./deployments/ec2
+    
+    steps:
+    # Checkout the repository
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Terraform CLI
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ github.event.inputs.aws_region || 'us-west-2' }}
+    
