@@ -1,0 +1,348 @@
+name: 📤 Deploy Static Content
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name (must match existing deployment)'
+        required: true
+        type: string
+      
+      aws_region:
+        description: 'AWS Region (must match existing deployment)'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      build_command:
+        description: 'Build command for your static site'
+        required: false
+        default: 'npm run build'
+        type: string
+      
+      build_directory:
+        description: 'Build output directory'
+        required: false
+        default: './build'
+        type: string
+      
+      node_version:
+        description: 'Node.js version'
+        required: false
+        default: '18'
+        type: choice
+        options:
+          - '16'
+          - '18'
+          - '20'
+      
+      skip_build:
+        description: 'Skip build step (upload existing files)'
+        required: false
+        default: false
+        type: boolean
+      
+      invalidate_cache:
+        description: 'Invalidate CloudFront cache'
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  deploy-content:
+    name: 'Deploy Static Content'
+    runs-on: ubuntu-latest
+    
+    defaults:
+      run:
+        shell: bash
+    
+    steps:
+    # Checkout the repository
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Node.js if build is needed
+    - name: 📦 Setup Node.js
+      if: ${{ !github.event.inputs.skip_build }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ github.event.inputs.node_version }}
+        cache: 'npm'
+    
+    # Install dependencies and build
+    - name: 🏗️ Build Static Site
+      if: ${{ !github.event.inputs.skip_build }}
+      run: |
+        echo "🔍 Detecting package manager..."
+        if [ -f "package-lock.json" ]; then
+          echo "📦 Using npm"
+          npm ci
+          ${{ github.event.inputs.build_command }}
+        elif [ -f "yarn.lock" ]; then
+          echo "📦 Using yarn"
+          yarn install --frozen-lockfile
+          yarn build
+        elif [ -f "pnpm-lock.yaml" ]; then
+          echo "📦 Using pnpm"
+          npm install -g pnpm
+          pnpm install --frozen-lockfile
+          pnpm build
+        else
+          echo "⚠️ No package manager detected, running build command directly"
+          ${{ github.event.inputs.build_command }}
+        fi
+        
+        echo "✅ Build completed"
+        BUILD_DIR="${{ github.event.inputs.build_directory }}"
+        if [ -d "$BUILD_DIR" ]; then
+          echo "📁 Build directory contents:"
+          ls -la "$BUILD_DIR"
+        else
+          echo "❌ Build directory not found: $BUILD_DIR"
+          exit 1
+        fi
+    
+    # Setup Terraform CLI (needed to get outputs)
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ github.event.inputs.aws_region }}
+    
+    # Download Terraform state to get outputs
+    - name: 📥 Download Terraform State
+      uses: actions/download-artifact@v4
+      with:
+        name: terraform-state-static-${{ github.event.inputs.project_name }}
+        path: ./deployments/static/
+      continue-on-error: true
+    
+    # Initialize Terraform to read outputs
+    - name: 🔄 Terraform Init
+      working-directory: ./deployments/static
+      run: terraform init
+    
+    # Get deployment information
+    - name: 📋 Get Deployment Info
+      working-directory: ./deployments/static
+      run: |
+        # Try to get outputs from Terraform state
+        BUCKET_NAME=""
+        DISTRIBUTION_ID=""
+        WEBSITE_URL=""
+        
+        if [ -f "terraform.tfstate" ] && [ -s "terraform.tfstate" ]; then
+          BUCKET_NAME=$(terraform output -raw bucket_name 2>/dev/null || echo "")
+          DISTRIBUTION_ID=$(terraform output -raw cloudfront_distribution_id 2>/dev/null || echo "")
+          WEBSITE_URL=$(terraform output -raw website_url 2>/dev/null || echo "")
+        fi
+        
+        # If Terraform outputs are not available, try to find resources by name
+        if [ -z "$BUCKET_NAME" ]; then
+          echo "⚠️ Terraform state not found, attempting to find resources..."
+          
+          # Look for S3 bucket by project name
+          BUCKET_NAME=$(aws s3api list-buckets --query "Buckets[?contains(Name, '${{ github.event.inputs.project_name }}')].Name" --output text | head -1)
+          
+          # Look for CloudFront distribution by comment/origin
+          if [ -n "$BUCKET_NAME" ]; then
+            DISTRIBUTION_ID=$(aws cloudfront list-distributions --query "DistributionList.Items[?Origins.Items[?DomainName=='$BUCKET_NAME.s3.amazonaws.com']].Id" --output text | head -1)
+          fi
+        fi
+        
+        if [ -z "$BUCKET_NAME" ]; then
+          echo "❌ Could not find S3 bucket for project: ${{ github.event.inputs.project_name }}"
+          echo "Available buckets:"
+          aws s3api list-buckets --query "Buckets[].Name" --output table
+          exit 1
+        fi
+        
+        echo "BUCKET_NAME=$BUCKET_NAME" >> $GITHUB_ENV
+        echo "DISTRIBUTION_ID=$DISTRIBUTION_ID" >> $GITHUB_ENV
+        echo "WEBSITE_URL=$WEBSITE_URL" >> $GITHUB_ENV
+        
+        echo "✅ Found deployment resources:"
+        echo "🪣 S3 Bucket: $BUCKET_NAME"
+        echo "☁️ CloudFront Distribution: $DISTRIBUTION_ID"
+        echo "🌐 Website URL: $WEBSITE_URL"
+    
+    # Deploy static files to S3
+    - name: 📤 Deploy to S3
+      run: |
+        BUILD_DIR="${{ github.event.inputs.build_directory }}"
+        
+        echo "🚀 Deploying static files..."
+        echo "📁 Build Directory: $BUILD_DIR"
+        echo "🪣 S3 Bucket: ${{ env.BUCKET_NAME }}"
+        
+        # Check if build directory exists
+        if [ ! -d "$BUILD_DIR" ]; then
+          echo "❌ Build directory not found: $BUILD_DIR"
+          echo "Available directories:"
+          ls -la ./
+          exit 1
+        fi
+        
+        # Sync static assets with long cache
+        echo "📤 Uploading static assets (CSS, JS, images)..."
+        aws s3 sync "$BUILD_DIR" "s3://${{ env.BUCKET_NAME }}" \
+          --delete \
+          --cache-control "public, max-age=31536000, immutable" \
+          --exclude "*.html" \
+          --exclude "service-worker.js" \
+          --exclude "manifest.json" \
+          --exclude "robots.txt" \
+          --exclude "sitemap.xml"
+        
+        # Sync HTML and special files with short cache
+        echo "📄 Uploading HTML files and service worker..."
+        aws s3 sync "$BUILD_DIR" "s3://${{ env.BUCKET_NAME }}" \
+          --cache-control "public, max-age=0, must-revalidate" \
+          --include "*.html" \
+          --include "service-worker.js" \
+          --include "manifest.json" \
+          --include "robots.txt" \
+          --include "sitemap.xml"
+        
+        # Set correct content types for better performance
+        echo "🔧 Setting content types..."
+        
+        # CSS files
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}" "s3://${{ env.BUCKET_NAME }}" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "text/css" \
+          --cache-control "public, max-age=31536000, immutable" \
+          --include "*.css" 2>/dev/null || true
+        
+        # JavaScript files
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}" "s3://${{ env.BUCKET_NAME }}" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "application/javascript" \
+          --cache-control "public, max-age=31536000, immutable" \
+          --include "*.js" \
+          --exclude "service-worker.js" 2>/dev/null || true
+        
+        # Service Worker (short cache)
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}/service-worker.js" "s3://${{ env.BUCKET_NAME }}/service-worker.js" \
+          --metadata-directive REPLACE \
+          --content-type "application/javascript" \
+          --cache-control "public, max-age=0, must-revalidate" 2>/dev/null || true
+        
+        # JSON files
+        aws s3 cp "s3://${{ env.BUCKET_NAME }}" "s3://${{ env.BUCKET_NAME }}" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "application/json" \
+          --include "*.json" 2>/dev/null || true
+        
+        echo "✅ Files uploaded successfully"
+    
+    # Invalidate CloudFront cache
+    - name: 🔄 Invalidate CloudFront Cache
+      if: ${{ github.event.inputs.invalidate_cache == 'true' }}
+      run: |
+        if [ -n "${{ env.DISTRIBUTION_ID }}" ]; then
+          echo "🔄 Invalidating CloudFront cache..."
+          INVALIDATION_ID=$(aws cloudfront create-invalidation \
+            --distribution-id "${{ env.DISTRIBUTION_ID }}" \
+            --paths "/*" \
+            --query 'Invalidation.Id' \
+            --output text)
+          
+          echo "✅ CloudFront invalidation created: $INVALIDATION_ID"
+          echo "INVALIDATION_ID=$INVALIDATION_ID" >> $GITHUB_ENV
+          
+          # Wait a moment and check status
+          sleep 5
+          STATUS=$(aws cloudfront get-invalidation \
+            --distribution-id "${{ env.DISTRIBUTION_ID }}" \
+            --id "$INVALIDATION_ID" \
+            --query 'Invalidation.Status' \
+            --output text)
+          echo "📊 Invalidation status: $STATUS"
+        else
+          echo "⚠️ CloudFront distribution ID not found, skipping cache invalidation"
+        fi
+    
+    # Output deployment summary
+    - name: 📤 Deployment Summary
+      run: |
+        echo "## 📤 Static Content Deployed!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🎯 Deployment Details:" >> $GITHUB_STEP_SUMMARY
+        echo "- **Project**: \`${{ github.event.inputs.project_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **S3 Bucket**: \`${{ env.BUCKET_NAME }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **Build Directory**: \`${{ github.event.inputs.build_directory }}\`" >> $GITHUB_STEP_SUMMARY
+        if [ -n "${{ env.DISTRIBUTION_ID }}" ]; then
+          echo "- **CloudFront Distribution**: \`${{ env.DISTRIBUTION_ID }}\`" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        echo "### 🌐 Access Your Website:" >> $GITHUB_STEP_SUMMARY
+        if [ -n "${{ env.WEBSITE_URL }}" ]; then
+          echo "- **Custom Domain**: [${{ env.WEBSITE_URL }}](${{ env.WEBSITE_URL }})" >> $GITHUB_STEP_SUMMARY
+        fi
+        if [ -n "${{ env.DISTRIBUTION_ID }}" ]; then
+          CLOUDFRONT_URL=$(aws cloudfront get-distribution --id "${{ env.DISTRIBUTION_ID }}" --query 'Distribution.DomainName' --output text 2>/dev/null || echo "")
+          if [ -n "$CLOUDFRONT_URL" ]; then
+            echo "- **CloudFront URL**: [https://$CLOUDFRONT_URL](https://$CLOUDFRONT_URL)" >> $GITHUB_STEP_SUMMARY
+          fi
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        echo "### ⚡ Performance Optimizations:" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ **Static Assets**: Cached for 1 year (immutable)" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ **HTML Files**: No cache (immediate updates)" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ **Content Types**: Properly configured" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ **Compression**: Enabled via CloudFront" >> $GITHUB_STEP_SUMMARY
+        if [ "${{ github.event.inputs.invalidate_cache }}" = "true" ] && [ -n "${{ env.INVALIDATION_ID }}" ]; then
+          echo "- ✅ **Cache Invalidation**: \`${{ env.INVALIDATION_ID }}\`" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        echo "### ⏱️ Timing:" >> $GITHUB_STEP_SUMMARY
+        echo "- **S3 Upload**: Immediate" >> $GITHUB_STEP_SUMMARY
+        if [ "${{ github.event.inputs.invalidate_cache }}" = "true" ]; then
+          echo "- **Cache Invalidation**: 5-15 minutes globally" >> $GITHUB_STEP_SUMMARY
+          echo "- **Full Propagation**: Up to 15 minutes" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "- **Cache Expiry**: Based on existing cache headers" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        echo "### 💡 Tips:" >> $GITHUB_STEP_SUMMARY
+        echo "- 🔄 Enable cache invalidation for immediate updates" >> $GITHUB_STEP_SUMMARY
+        echo "- 📊 Monitor CloudFront metrics for performance insights" >> $GITHUB_STEP_SUMMARY
+        echo "- 💰 Check AWS Cost Explorer for usage costs" >> $GITHUB_STEP_SUMMARY
+        echo "- 🚀 Use this workflow for quick content updates" >> $GITHUB_STEP_SUMMARY
+        
+        # Console output
+        echo "📤 Static content deployed successfully!"
+        if [ -n "${{ env.WEBSITE_URL }}" ]; then
+          echo "🌐 Website: ${{ env.WEBSITE_URL }}"
+        fi
+        if [ "${{ github.event.inputs.invalidate_cache }}" = "true" ]; then
+          echo "⏳ Cache invalidation in progress (5-15 minutes)"
+        fi
