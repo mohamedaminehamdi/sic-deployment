@@ -1,0 +1,25 @@
+# Terraform files
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+.terraform/
+.terraform.lock.hcl
+tfplan*
+
+# Logs
+*.log
+
+# SSH keys (generated and manual)
+*.pem
+*.ppk
+*-key.pem
+
+# GitHub Actions artifacts
+tfplan
+destroyplan
+*.tfplan
+
+# OS files
+.DS_Store
+Thumbs.db
