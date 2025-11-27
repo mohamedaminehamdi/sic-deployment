@@ -107,3 +107,66 @@ jobs:
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         aws-region: ${{ github.event.inputs.aws_region || 'us-west-2' }}
     
+    # Initialize Terraform
+    - name: 🔄 Terraform Init
+      run: terraform init
+    
+    # Format check
+    - name: 🎨 Terraform Format Check
+      run: terraform fmt -check -recursive
+    
+    # Validate configuration
+    - name: ✅ Terraform Validate
+      run: terraform validate
+    
+    # Generate plan (only for workflow_dispatch)
+    - name: 📋 Terraform Plan
+      if: github.event_name == 'workflow_dispatch'
+      run: |
+        terraform plan \
+          -var="project_name=${{ github.event.inputs.project_name }}" \
+          -var="aws_region=${{ github.event.inputs.aws_region }}" \
+          -var="instance_type=${{ github.event.inputs.instance_type }}" \
+          -var="domain_name=${{ github.event.inputs.domain_name }}" \
+          -var="subdomain_name=${{ github.event.inputs.subdomain_name }}" \
+          -var="ecr_repository=${{ github.event.inputs.ecr_repository }}" \
+          -var="container_port=${{ github.event.inputs.container_port }}" \
+          -var="ssl_email=${{ github.event.inputs.ssl_email }}" \
+          -var="create_hosted_zone=${{ github.event.inputs.create_hosted_zone }}" \
+          -var='ssh_allowed_cidr_blocks=["0.0.0.0/0"]' \
+          -out=tfplan
+    
+    # Generate plan for PR (with dummy values)
+    - name: 📋 Terraform Plan (PR)
+      if: github.event_name == 'pull_request'
+      run: |
+        terraform plan \
+          -var="project_name=pr-test" \
+          -var="aws_region=us-west-2" \
+          -var="instance_type=t3.micro" \
+          -var="domain_name=example.com" \
+          -var="subdomain_name=test.example.com" \
+          -var="ecr_repository=123456789012.dkr.ecr.us-west-2.amazonaws.com/test" \
+          -var="container_port=3000" \
+          -var="ssl_email=test@example.com" \
+          -var="create_hosted_zone=false" \
+          -var='ssh_allowed_cidr_blocks=["0.0.0.0/0"]' \
+          -out=tfplan
+    
+    # Show plan summary
+    - name: 📊 Plan Summary
+      if: github.event_name == 'workflow_dispatch'
+      run: |
+        echo "## 📋 Terraform Plan Summary" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🎯 Configuration:" >> $GITHUB_STEP_SUMMARY
+        echo "- **Project**: ${{ github.event.inputs.project_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Region**: ${{ github.event.inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Instance**: ${{ github.event.inputs.instance_type }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Domain**: ${{ github.event.inputs.subdomain_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **ECR**: ${{ github.event.inputs.ecr_repository }}" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🚀 Next Steps:" >> $GITHUB_STEP_SUMMARY
+        echo "1. Review the plan output above" >> $GITHUB_STEP_SUMMARY
+        echo "2. If everything looks good, run the **Deploy Infrastructure** workflow" >> $GITHUB_STEP_SUMMARY
+        echo "3. Use the same parameters as this plan" >> $GITHUB_STEP_SUMMARY
