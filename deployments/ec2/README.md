@@ -91,3 +91,59 @@ ssl_email = "admin@example.com"
 - **Route53 Hosted Zone:** $0.50/month
 - **Data Transfer:** $0.09/GB (first 1GB free)
 
+## Management Commands
+
+After deployment, use these commands on your EC2 instance:
+
+```bash
+# Deploy new container version
+sudo /opt/app/deploy.sh
+
+# Setup/renew SSL certificate
+sudo /opt/app/setup-ssl.sh
+
+# Check application status
+sudo /opt/app/status.sh
+
+# View deployment logs
+sudo tail -f /var/log/user-data.log
+
+# View container logs
+sudo docker logs <project-name>
+
+# Restart application
+sudo docker restart <project-name>
+```
+
+## Security
+
+- **SSH Key Pair:** Automatically generated for secure access
+- **Security Groups:** Configured for HTTP, HTTPS, and SSH
+- **SSL/TLS:** Automatic certificate generation and renewal
+- **Firewall:** Restrictive rules by default
+
+## Monitoring
+
+- **CloudWatch:** Automatic instance monitoring
+- **Logs:** Application logs via Docker
+- **Health Checks:** Built-in status monitoring
+- **Alerts:** Configure CloudWatch alarms as needed
+
+## Scaling
+
+- **Vertical:** Change instance type in `terraform.tfvars`
+- **Horizontal:** Add load balancer and auto-scaling group
+- **Database:** Add RDS for data persistence
+- **Cache:** Add ElastiCache for improved performance
+
+## Troubleshooting
+
+**Cannot SSH:** Check security group rules and your IP address.
+
+**SSL not working:** Verify domain DNS points to your instance IP.
+
+**Container not starting:** Check container logs and ECR permissions.
+
+**Domain not resolving:** Ensure Route53 is properly configured.
+
+**High costs:** Consider using smaller instance types or reserved instances.
