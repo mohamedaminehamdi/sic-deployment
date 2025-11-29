@@ -1,0 +1,296 @@
+name: 🌐 Deploy Static Website
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: 'Project name (unique identifier)'
+        required: true
+        default: 'my-portfolio'
+        type: string
+      
+      aws_region:
+        description: 'AWS Region'
+        required: true
+        default: 'us-west-2'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+          - eu-west-1
+          - eu-west-2
+          - eu-west-3
+          - eu-central-1
+          - ap-southeast-1
+          - ap-southeast-2
+      
+      domain_name:
+        description: 'Root domain (e.g., example.com)'
+        required: true
+        type: string
+      
+      subdomain_name:
+        description: 'Subdomain for static site (e.g., portfolio.example.com)'
+        required: true
+        type: string
+      
+      create_hosted_zone:
+        description: 'Create new Route53 hosted zone?'
+        required: true
+        default: false
+        type: boolean
+      
+      build_command:
+        description: 'Build command for your static site'
+        required: false
+        default: 'npm run build'
+        type: string
+      
+      build_directory:
+        description: 'Build output directory'
+        required: false
+        default: './build'
+        type: string
+      
+      node_version:
+        description: 'Node.js version (if needed)'
+        required: false
+        default: '18'
+        type: choice
+        options:
+          - '16'
+          - '18'
+          - '20'
+      
+      skip_build:
+        description: 'Skip build step (infrastructure only)'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  TF_VAR_project_name: ${{ github.event.inputs.project_name }}
+  TF_VAR_aws_region: ${{ github.event.inputs.aws_region }}
+  TF_VAR_domain_name: ${{ github.event.inputs.domain_name }}
+  TF_VAR_subdomain_name: ${{ github.event.inputs.subdomain_name }}
+  TF_VAR_create_hosted_zone: ${{ github.event.inputs.create_hosted_zone }}
+
+jobs:
+  deploy:
+    name: 'Deploy Static Website'
+    runs-on: ubuntu-latest
+    
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./deployments/static
+    
+    steps:
+    # Checkout the repository
+    - name: 📥 Checkout
+      uses: actions/checkout@v4
+    
+    # Setup Node.js if build is needed
+    - name: 📦 Setup Node.js
+      if: ${{ !github.event.inputs.skip_build }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ github.event.inputs.node_version }}
+        cache: 'npm'
+    
+    # Install dependencies and build
+    - name: 🏗️ Build Static Site
+      if: ${{ !github.event.inputs.skip_build }}
+      working-directory: ./
+      run: |
+        echo "🔍 Detecting package manager..."
+        if [ -f "package-lock.json" ]; then
+          echo "📦 Using npm"
+          npm ci
+          ${{ github.event.inputs.build_command }}
+        elif [ -f "yarn.lock" ]; then
+          echo "📦 Using yarn"
+          yarn install --frozen-lockfile
+          yarn build
+        elif [ -f "pnpm-lock.yaml" ]; then
+          echo "📦 Using pnpm"
+          npm install -g pnpm
+          pnpm install --frozen-lockfile
+          pnpm build
+        else
+          echo "⚠️ No package manager detected, running build command directly"
+          ${{ github.event.inputs.build_command }}
+        fi
+        
+        echo "✅ Build completed"
+        ls -la ${{ github.event.inputs.build_directory }}
+    
+    # Setup Terraform CLI
+    - name: ⚙️ Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.6.0
+        terraform_wrapper: false
+    
+    # Configure AWS credentials
+    - name: 🔐 Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ github.event.inputs.aws_region }}
+    
+    # Initialize Terraform
+    - name: 🔄 Terraform Init
+      run: terraform init
+    
+    # Format Terraform files
+    - name: 🎨 Terraform Format
+      run: terraform fmt -check -recursive
+      continue-on-error: true
+    
+    # Validate Terraform configuration
+    - name: ✅ Terraform Validate  
+      run: terraform validate
+    
+    # Generate Terraform plan
+    - name: 📋 Terraform Plan
+      run: |
+        terraform plan \
+          -var="project_name=${{ github.event.inputs.project_name }}" \
+          -var="aws_region=${{ github.event.inputs.aws_region }}" \
+          -var="domain_name=${{ github.event.inputs.domain_name }}" \
+          -var="subdomain_name=${{ github.event.inputs.subdomain_name }}" \
+          -var="create_hosted_zone=${{ github.event.inputs.create_hosted_zone }}" \
+          -out=tfplan
+    
+    # Apply Terraform plan
+    - name: 🚀 Terraform Apply
+      run: terraform apply -auto-approve tfplan
+    
+    # Deploy static files to S3
+    - name: 📦 Deploy Static Files
+      if: ${{ !github.event.inputs.skip_build }}
+      run: |
+        # Get S3 bucket name from Terraform output
+        BUCKET_NAME=$(terraform output -raw bucket_name)
+        BUILD_DIR="${{ github.event.inputs.build_directory }}"
+        
+        echo "🚀 Deploying static files..."
+        echo "📁 Build Directory: $BUILD_DIR"
+        echo "🪣 S3 Bucket: $BUCKET_NAME"
+        
+        # Check if build directory exists
+        if [ ! -d "../../$BUILD_DIR" ]; then
+          echo "❌ Build directory not found: $BUILD_DIR"
+          echo "Available directories:"
+          ls -la ../../
+          exit 1
+        fi
+        
+        # Sync files to S3 with optimized caching
+        echo "📤 Uploading static assets..."
+        aws s3 sync "../../$BUILD_DIR" "s3://$BUCKET_NAME" \
+          --delete \
+          --cache-control "public, max-age=31536000" \
+          --exclude "*.html" \
+          --exclude "service-worker.js" \
+          --exclude "manifest.json"
+        
+        # Upload HTML files with shorter cache (for SPA routing)
+        echo "📄 Uploading HTML files..."
+        aws s3 sync "../../$BUILD_DIR" "s3://$BUCKET_NAME" \
+          --cache-control "public, max-age=0, must-revalidate" \
+          --include "*.html" \
+          --include "service-worker.js" \
+          --include "manifest.json"
+        
+        # Set correct content types
+        echo "🔧 Setting content types..."
+        aws s3 cp "s3://$BUCKET_NAME" "s3://$BUCKET_NAME" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "text/css" \
+          --include "*.css" 2>/dev/null || true
+        
+        aws s3 cp "s3://$BUCKET_NAME" "s3://$BUCKET_NAME" \
+          --recursive \
+          --metadata-directive REPLACE \
+          --content-type "application/javascript" \
+          --include "*.js" 2>/dev/null || true
+        
+        # Create CloudFront invalidation
+        DISTRIBUTION_ID=$(terraform output -raw cloudfront_distribution_id)
+        if [ -n "$DISTRIBUTION_ID" ]; then
+          echo "🔄 Invalidating CloudFront cache..."
+          aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/*" \
+            --query 'Invalidation.Id' \
+            --output text
+          echo "✅ CloudFront invalidation created"
+        fi
+    
+    # Output important information
+    - name: 📤 Deployment Summary
+      run: |
+        WEBSITE_URL=$(terraform output -raw website_url)
+        CLOUDFRONT_URL=$(terraform output -raw cloudfront_domain_name)
+        BUCKET_NAME=$(terraform output -raw bucket_name)
+        DISTRIBUTION_ID=$(terraform output -raw cloudfront_distribution_id)
+        
+        echo "## 🎉 Static Website Deployed!" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🌐 Website URLs:" >> $GITHUB_STEP_SUMMARY
+        echo "- **Custom Domain**: https://${{ github.event.inputs.subdomain_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **CloudFront URL**: https://$CLOUDFRONT_URL" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### ☁️ AWS Resources:" >> $GITHUB_STEP_SUMMARY
+        echo "- **S3 Bucket**: \`$BUCKET_NAME\`" >> $GITHUB_STEP_SUMMARY
+        echo "- **CloudFront Distribution**: \`$DISTRIBUTION_ID\`" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### ⚡ Performance Features:" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Global CDN (CloudFront)" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ SSL/HTTPS Certificate" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Optimized Caching" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Gzip Compression" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        if [ "${{ github.event.inputs.create_hosted_zone }}" = "true" ]; then
+          NAMESERVERS=$(terraform output -json route53_name_servers | jq -r '.[]')
+          echo "### 🌐 DNS Configuration:" >> $GITHUB_STEP_SUMMARY
+          echo "Update your domain's nameservers to:" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "$NAMESERVERS" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+        fi
+        
+        echo "### 📋 Next Steps:" >> $GITHUB_STEP_SUMMARY
+        echo "1. 🕐 Wait 5-15 minutes for CloudFront distribution to deploy globally" >> $GITHUB_STEP_SUMMARY
+        echo "2. 🌐 Visit your website: https://${{ github.event.inputs.subdomain_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "3. 🔄 For updates, re-run this workflow or use the deployment script" >> $GITHUB_STEP_SUMMARY
+        echo "4. 💰 Monitor costs in AWS Cost Explorer" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 💡 Tips:" >> $GITHUB_STEP_SUMMARY
+        echo "- Use the **deploy-static-content** workflow for content-only updates" >> $GITHUB_STEP_SUMMARY
+        echo "- Cache invalidation happens automatically" >> $GITHUB_STEP_SUMMARY
+        echo "- Static websites are very cost-effective (~$0.50-3.00/month)" >> $GITHUB_STEP_SUMMARY
+        
+        # Console output
+        echo "🎉 Static website deployed successfully!"
+        echo "🌐 Website URL: https://${{ github.event.inputs.subdomain_name }}"
+        echo "☁️ CloudFront URL: https://$CLOUDFRONT_URL"
+    
+    # Save Terraform state
+    - name: 💾 Upload Terraform State
+      uses: actions/upload-artifact@v4
+      with:
+        name: terraform-state-static-${{ github.event.inputs.project_name }}
+        path: |
+          deployments/static/terraform.tfstate
+          deployments/static/terraform.tfstate.backup
+          deployments/static/.terraform/
+        retention-days: 30
