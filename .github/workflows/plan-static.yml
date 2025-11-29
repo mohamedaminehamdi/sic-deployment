@@ -196,3 +196,67 @@ jobs:
         echo "- ✅ Secure S3 bucket policies" >> $GITHUB_STEP_SUMMARY
         echo "- ✅ CloudFront security headers" >> $GITHUB_STEP_SUMMARY
         
+        # Console output
+        echo "📋 Plan completed successfully!"
+        echo "📊 Resources to create: $TO_CREATE"
+        echo "📊 Resources to update: $TO_UPDATE"
+        echo "📊 Resources to delete: $TO_DELETE"
+    
+    # Cost estimation with Infracost (optional)
+    - name: 💰 Cost Estimation
+      uses: infracost/infracost-gh-action@v0.16
+      with:
+        api-key: ${{ secrets.INFRACOST_API_KEY }}
+        path: ./deployments/static
+        terraform_plan_flags: |
+          -var="project_name=${{ env.TF_VAR_project_name }}"
+          -var="aws_region=${{ env.TF_VAR_aws_region }}"
+          -var="domain_name=${{ env.TF_VAR_domain_name }}"
+          -var="subdomain_name=${{ env.TF_VAR_subdomain_name }}"
+          -var="create_hosted_zone=${{ env.TF_VAR_create_hosted_zone }}"
+      continue-on-error: true
+    
+    # Save plan for potential apply
+    - name: 💾 Save Terraform Plan
+      uses: actions/upload-artifact@v4
+      with:
+        name: terraform-plan-static-${{ env.TF_VAR_project_name }}
+        path: |
+          deployments/static/tfplan
+          deployments/static/plan_output.txt
+        retention-days: 7
+    
+    # Comment on PR if this is a pull request
+    - name: 💬 Comment on PR
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const path = './deployments/static/plan_output.txt';
+          
+          if (fs.existsSync(path)) {
+            const plan = fs.readFileSync(path, 'utf8');
+            const comment = `## 📋 Static Website Terraform Plan
+            
+            <details>
+            <summary>Click to view plan details</summary>
+            
+            \`\`\`terraform
+            ${plan}
+            \`\`\`
+            </details>
+            
+            ### 💡 Review Notes:
+            - This plan shows changes for the static website deployment
+            - Verify the resources match your expectations
+            - Check the estimated costs in the summary above
+            `;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+          }
