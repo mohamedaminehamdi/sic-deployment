@@ -69,3 +69,45 @@ resource "aws_iam_role_policy" "ec2_policy" {
   })
 }
 
+resource "aws_iam_instance_profile" "ec2_profile" {
+  name = "${var.name}-profile"
+  role = aws_iam_role.ec2_role.name
+
+  tags = var.tags
+}
+
+# User data script - minimal version to avoid size limits
+locals {
+  user_data = base64encode(templatefile("${path.module}/user_data.sh", {
+    project_name   = var.project_name
+    domain_name    = var.domain_name
+    ecr_repository = var.ecr_repository
+    container_port = var.container_port
+    aws_region     = var.aws_region
+    ssl_email      = var.ssl_email
+  }))
+}
+
+# EC2 Instance
+resource "aws_instance" "main" {
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.instance_type
+  key_name               = var.key_name
+  vpc_security_group_ids = [var.security_group_id]
+  iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
+  
+  subnet_id                   = data.aws_subnets.default.ids[0]
+  associate_public_ip_address = true
+
+  user_data = local.user_data
+
+  tags = merge(var.tags, {
+    Name = var.name
+  })
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# All setup is now handled by user_data script
