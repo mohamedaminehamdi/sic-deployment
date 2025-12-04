@@ -64,3 +64,67 @@ server {
     listen 80;
     server_name $DOMAIN_NAME;
 
+    location / {
+        proxy_pass http://localhost:$CONTAINER_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host \$host;
+        proxy_cache_bypass \$http_upgrade;
+    }
+}
+EOF
+
+# Enable site
+ln -s /etc/nginx/sites-available/$DOMAIN_NAME /etc/nginx/sites-enabled/
+nginx -t
+systemctl reload nginx
+
+# Deploy from ECR
+echo "🔐 Logging in to ECR..."
+ECR_REGISTRY=$(echo $ECR_REPOSITORY | cut -d'/' -f1)
+aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_REGISTRY
+
+echo "🐳 Pulling and running container..."
+docker pull $ECR_REPOSITORY:latest
+
+docker run -d --restart unless-stopped -p $CONTAINER_PORT:$CONTAINER_PORT --name $PROJECT_NAME $ECR_REPOSITORY:latest
+
+# Create SSL setup script for later execution
+echo "Creating SSL setup script..."
+cat > /opt/setup-ssl.sh << 'SSL_SCRIPT'
+#!/bin/bash
+
+DOMAIN_NAME="DOMAIN_PLACEHOLDER"
+SSL_EMAIL="EMAIL_PLACEHOLDER"
+
+echo "🔒 Setting up SSL certificate for $DOMAIN_NAME..."
+
+# Wait for DNS propagation
+echo "Checking DNS propagation..."
+for i in {1..12}; do
+    if nslookup $DOMAIN_NAME | grep -q "Address:"; then
+        echo "✅ DNS resolved successfully"
+        break
+    fi
+    echo "Waiting for DNS propagation... ($i/12)"
+    if [ $i -eq 12 ]; then
+        echo "❌ DNS not resolved. Please check your DNS settings."
+        exit 1
+    fi
+    sleep 10
+done
+
+# Setup SSL certificate
+echo "Requesting SSL certificate..."
+certbot --nginx -d $DOMAIN_NAME --non-interactive --agree-tos --email $SSL_EMAIL
+
+if [ $? -eq 0 ]; then
+    echo "✅ SSL certificate configured successfully!"
+    echo "🌐 Your site is now available at: https://$DOMAIN_NAME"
+else
+    echo "❌ SSL certificate setup failed. You can retry manually:"
+    echo "sudo certbot --nginx -d $DOMAIN_NAME"
+fi
+SSL_SCRIPT
+
