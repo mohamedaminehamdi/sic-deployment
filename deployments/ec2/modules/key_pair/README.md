@@ -54,3 +54,26 @@ module "key_pair" {
 - 📁 Add `*.pem` to your `.gitignore` to avoid committing private keys
 - 🔄 Uses `create_before_destroy` lifecycle to prevent key recreation issues
 
+## Example Output
+
+After applying, you can access the key pair information:
+
+```bash
+terraform output key_pair_name
+# Output: my-app-key
+
+terraform output private_key_filename
+# Output: my-app-key.pem
+
+# SSH into EC2 instance
+ssh -i my-app-key.pem ubuntu@YOUR_SERVER_IP
+```
+
+## Requirements
+
+| Name | Version |
+|------|---------|
+| terraform | >= 1.0 |
+| aws | ~> 5.0 |
+| tls | ~> 4.0 |
+| local | ~> 2.0 |
