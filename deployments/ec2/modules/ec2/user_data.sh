@@ -128,3 +128,30 @@ else
 fi
 SSL_SCRIPT
 
+# Replace placeholders
+sed -i "s/DOMAIN_PLACEHOLDER/$DOMAIN_NAME/g" /opt/setup-ssl.sh
+sed -i "s/EMAIL_PLACEHOLDER/$SSL_EMAIL/g" /opt/setup-ssl.sh
+chmod +x /opt/setup-ssl.sh
+
+# Try SSL setup, but don't fail the entire setup if it doesn't work
+echo "🔒 Attempting SSL certificate setup..."
+set +e  # Don't exit on SSL failure
+if /opt/setup-ssl.sh; then
+    echo "✅ SSL certificate configured during setup"
+    SSL_STATUS="✅ HTTPS configured automatically"
+    WEBSITE_URL="https://$DOMAIN_NAME"
+else
+    echo "⚠️ SSL setup failed during user data - will be available for manual setup"
+    SSL_STATUS="⚠️ HTTPS setup available via: sudo /opt/setup-ssl.sh"
+    WEBSITE_URL="http://$DOMAIN_NAME"
+fi
+set -e  # Re-enable exit on error
+
+echo "=== Setup completed! ==="
+echo "✅ Your application is running at: $WEBSITE_URL"
+echo "$SSL_STATUS"
+echo "📋 To manually setup SSL later: sudo /opt/setup-ssl.sh"
+
+# Show final status
+docker ps
+systemctl status nginx --no-pager -l | head -5
