@@ -1,0 +1,31 @@
+# Simple EC2 Website Deployment Configuration
+# Copy this file to terraform.tfvars and customize
+
+# Project Configuration
+project_name = "my-web-app"
+
+# AWS Configuration  
+aws_region = "us-west-2"
+
+# EC2 Configuration
+instance_type = "t3.micro"        # t3.micro, t3.small, t3.medium, etc.
+# Key pair will be generated automatically
+
+# Security Configuration
+ssh_allowed_cidr_blocks = ["0.0.0.0/0"]  # Restrict to your IP: ["YOUR.IP.ADDRESS/32"]
+
+# Domain Configuration
+domain_name    = "example.com"      # Your root domain
+subdomain_name = "app.example.com"  # Your subdomain for the app
+
+# Route53 Configuration
+create_hosted_zone = false  # Set to true if you don't have a hosted zone yet
+
+# ECR Configuration
+ecr_repository = "123456789012.dkr.ecr.us-west-2.amazonaws.com/my-app"  # Your ECR repository URI
+
+# Application Configuration
+container_port = 3000  # Port your application runs on inside the container
+
+# SSL Configuration
+ssl_email = "admin@example.com"  # Email for SSL certificate registration
