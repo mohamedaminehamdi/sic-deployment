@@ -31,3 +31,29 @@ variable "domain_name" {
   type        = string
 }
 
+variable "subdomain_name" {
+  description = "Subdomain name (e.g., app.example.com)"
+  type        = string
+}
+
+variable "create_hosted_zone" {
+  description = "Whether to create a new Route53 hosted zone"
+  type        = bool
+  default     = false
+}
+
+variable "ecr_repository" {
+  description = "ECR repository URI"
+  type        = string
+}
+
+variable "container_port" {
+  description = "Port that your application runs on inside the container"
+  type        = number
+  default     = 3000
+}
+
+variable "ssl_email" {
+  description = "Email address for SSL certificate registration"
+  type        = string
+}
