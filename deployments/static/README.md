@@ -29,3 +29,61 @@ This deployment creates a static website using AWS S3, CloudFront, and Route53 w
    terraform apply
    ```
 
+3. **Build your static website:**
+   ```bash
+   # React
+   npm run build
+   
+   # Vue
+   npm run build
+   
+   # Angular
+   ng build --configuration production
+   
+   # Next.js (static export)
+   npm run build && npm run export
+   ```
+
+4. **Deploy your website:**
+   ```bash
+   ./scripts/deploy-static.sh ./build
+   ```
+
+Your website will be available at your custom domain with HTTPS!
+
+## Supported Frameworks
+
+| Framework | Build Command | Output Directory |
+|-----------|---------------|------------------|
+| React (CRA) | `npm run build` | `./build/` |
+| Vue CLI | `npm run build` | `./dist/` |
+| Angular | `ng build --prod` | `./dist/project-name/` |
+| Next.js | `npm run build && npm run export` | `./out/` |
+| Gatsby | `npm run build` | `./public/` |
+| Nuxt.js | `npm run generate` | `./dist/` |
+| Vite | `npm run build` | `./dist/` |
+
+## Cost Estimation (Monthly)
+
+- **S3 Storage:** ~$0.02 (first 50GB free)
+- **CloudFront:** ~$0.50-2.00 (first 1TB free)  
+- **Route53 Hosted Zone:** $0.50
+- **ACM Certificate:** Free
+- **Total:** ~$0.50-3.00/month for most websites
+
+## Deployment Workflow
+
+1. Make changes to your static website
+2. Build the project (`npm run build`, etc.)
+3. Deploy: `./scripts/deploy-static.sh ./build`
+4. CloudFront cache invalidation happens automatically
+5. Changes are live globally within 5-15 minutes
+
+## Configuration
+
+Edit `terraform.tfvars`:
+
+```hcl
+# Project Configuration
+project_name = "my-portfolio"
+
