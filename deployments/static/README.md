@@ -87,3 +87,32 @@ Edit `terraform.tfvars`:
 # Project Configuration
 project_name = "my-portfolio"
 
+# AWS Configuration  
+aws_region = "us-west-2"
+
+# Domain Configuration
+domain_name    = "example.com"
+subdomain_name = "portfolio.example.com"
+
+# Route53 Configuration
+create_hosted_zone = false  # Set to true if you don't have a hosted zone
+```
+
+## Outputs
+
+After deployment, you'll get:
+
+- **Website URL:** Your custom domain with HTTPS
+- **CloudFront Distribution ID:** For cache management
+- **S3 Bucket Name:** For direct file access
+- **SSL Certificate ARN:** Certificate details
+
+## Troubleshooting
+
+**CloudFront takes time to deploy:** Initial deployment can take 15-20 minutes.
+
+**Domain not working:** Ensure your domain's nameservers point to Route53 if you created a hosted zone.
+
+**Build directory not found:** Make sure you've built your static website first.
+
+**SSL certificate issues:** Certificate validation requires DNS records - ensure your domain is properly configured.
