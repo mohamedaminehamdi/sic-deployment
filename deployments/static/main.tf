@@ -66,3 +66,72 @@ resource "aws_route53_zone" "main" {
   count = var.create_hosted_zone ? 1 : 0
   name  = var.domain_name
   
+  tags = {
+    Name    = var.domain_name
+    Project = var.project_name
+  }
+}
+
+# Static Website Module
+module "static_website" {
+  source = "./modules/s3_static"
+  
+  project_name = var.project_name
+  environment  = "prod"
+  bucket_name  = "${var.project_name}-static-${random_id.bucket_suffix.hex}"
+  
+  # Custom domains
+  domain_names     = [var.subdomain_name]
+  hosted_zone_name = var.domain_name
+  
+  # SSL certificate
+  ssl_certificate_arn = aws_acm_certificate_validation.website.certificate_arn
+  
+  # CloudFront configuration
+  price_class    = "PriceClass_100"  # US, Canada, Europe
+  index_document = "index.html"
+  
+  # Error pages (good for SPAs like React)
+  error_pages = [
+    {
+      error_code         = 404
+      response_code      = 200
+      response_page_path = "/index.html"  # SPA routing support
+    },
+    {
+      error_code         = 403
+      response_code      = 200
+      response_page_path = "/index.html"  # SPA routing support
+    }
+  ]
+  
+  # S3 configuration
+  enable_versioning = true
+  
+  tags = {
+    Name        = var.project_name
+    Project     = var.project_name
+    Type        = "Static-Website"
+    Environment = "prod"
+  }
+  
+  depends_on = [aws_acm_certificate_validation.website]
+}
+
+# Random suffix for unique bucket name
+resource "random_id" "bucket_suffix" {
+  byte_length = 4
+}
+
+# Additional variables needed for static deployment
+variable "deployment_type" {
+  description = "Type of deployment (ec2 or static)"
+  type        = string
+  default     = "static"
+  
+  validation {
+    condition     = contains(["ec2", "static"], var.deployment_type)
+    error_message = "Deployment type must be either 'ec2' or 'static'."
+  }
+}
+
