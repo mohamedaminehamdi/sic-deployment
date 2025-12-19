@@ -92,3 +92,64 @@ module "static_website" {
     }
   ]
   
+  # Geographic restrictions
+  geo_restriction_type      = "whitelist"
+  geo_restriction_locations = ["US", "CA", "GB", "DE", "FR"]
+  
+  # S3 settings
+  enable_versioning = true
+  
+  tags = {
+    Project     = "advanced-spa"
+    Environment = "staging"
+    Team        = "frontend"
+  }
+}
+```
+
+## SSL Certificate Setup
+
+For custom domains, you need an SSL certificate in **us-east-1** region (CloudFront requirement):
+
+### Option 1: Request Certificate via ACM
+
+```bash
+# Request certificate (must be in us-east-1)
+aws acm request-certificate \
+  --domain-name example.com \
+  --subject-alternative-names "*.example.com" \
+  --validation-method DNS \
+  --region us-east-1
+```
+
+### Option 2: Use Terraform to Request Certificate
+
+```hcl
+# Certificate must be in us-east-1 for CloudFront
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+}
+
+resource "aws_acm_certificate" "website" {
+  provider    = aws.us_east_1
+  domain_name = "example.com"
+  
+  subject_alternative_names = [
+    "www.example.com"
+  ]
+  
+  validation_method = "DNS"
+  
+  tags = {
+    Name = "example.com"
+  }
+}
+
+# Use the certificate ARN in the module
+module "static_website" {
+  # ... other configuration ...
+  ssl_certificate_arn = aws_acm_certificate.website.arn
+}
+```
+
