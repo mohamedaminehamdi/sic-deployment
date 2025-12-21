@@ -217,3 +217,33 @@ output "invalidation_command" {
 | `enable_versioning` | Enable S3 versioning | `bool` | `true` | no |
 | `error_pages` | Custom error page configuration | `list(object)` | See variables.tf | no |
 
+## Architecture
+
+```
+Internet → Route53 → CloudFront → S3 Bucket
+                        ↓
+                   Global Edge Locations
+```
+
+## Security Features
+
+- ✅ **Origin Access Control (OAC)** - Secure S3 access via CloudFront only
+- ✅ **Public Access Blocked** - S3 bucket is not publicly accessible
+- ✅ **HTTPS Redirect** - All HTTP traffic redirected to HTTPS
+- ✅ **Server-Side Encryption** - S3 objects encrypted at rest
+- ✅ **Geographic Restrictions** - Optional country-based access control
+
+## Cost Optimization
+
+- ✅ **Efficient Caching** - Long cache times for static assets
+- ✅ **Compression** - Gzip compression enabled
+- ✅ **Price Classes** - Choose optimal CloudFront price class
+- ✅ **S3 Lifecycle** - Optional versioning for cost control
+
+## Examples
+
+See the `examples/` directory for complete configuration examples:
+- Basic static site
+- SPA with custom domain
+- Multi-environment setup
+
