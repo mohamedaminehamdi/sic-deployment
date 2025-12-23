@@ -134,3 +134,71 @@ resource "aws_cloudfront_distribution" "website" {
     cloudfront_default_certificate = var.ssl_certificate_arn == null
   }
 
+  tags = merge(var.tags, {
+    Name        = "${var.project_name}-cloudfront"
+    Type        = "CloudFront-Distribution"
+    Environment = var.environment
+  })
+}
+
+# S3 bucket policy to allow CloudFront access
+resource "aws_s3_bucket_policy" "website" {
+  bucket = aws_s3_bucket.website.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowCloudFrontServicePrincipal"
+        Effect    = "Allow"
+        Principal = {
+          Service = "cloudfront.amazonaws.com"
+        }
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.website.arn}/*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceArn" = aws_cloudfront_distribution.website.arn
+          }
+        }
+      }
+    ]
+  })
+
+  depends_on = [aws_s3_bucket_public_access_block.website]
+}
+
+# Route53 DNS records (if domain names are provided)
+data "aws_route53_zone" "domain" {
+  count = length(var.domain_names) > 0 ? 1 : 0
+  name  = var.hosted_zone_name
+}
+
+resource "aws_route53_record" "website" {
+  count = length(var.domain_names)
+
+  zone_id = data.aws_route53_zone.domain[0].zone_id
+  name    = var.domain_names[count.index]
+  type    = "A"
+
+  alias {
+    name                   = aws_cloudfront_distribution.website.domain_name
+    zone_id                = aws_cloudfront_distribution.website.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "website_ipv6" {
+  count = length(var.domain_names)
+
+  zone_id = data.aws_route53_zone.domain[0].zone_id
+  name    = var.domain_names[count.index]
+  type    = "AAAA"
+
+  alias {
+    name                   = aws_cloudfront_distribution.website.domain_name
+    zone_id                = aws_cloudfront_distribution.website.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
