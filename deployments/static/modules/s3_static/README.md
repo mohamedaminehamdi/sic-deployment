@@ -153,3 +153,97 @@ module "static_website" {
 }
 ```
 
+## Deployment
+
+### 1. Deploy Infrastructure
+
+```bash
+terraform init
+terraform plan
+terraform apply
+```
+
+### 2. Upload Static Files
+
+```bash
+# Using the included deployment script
+./scripts/deploy-static.sh ./build my-project-name
+
+# Or manually with AWS CLI
+aws s3 sync ./build s3://your-bucket-name --delete
+aws cloudfront create-invalidation --distribution-id YOUR_DISTRIBUTION_ID --paths "/*"
+```
+
+### 3. Common Build Directories
+
+- **React**: `./build`
+- **Vue**: `./dist`
+- **Angular**: `./dist/project-name`
+- **Next.js**: `./out`
+- **Gatsby**: `./public`
+
+## Outputs
+
+```hcl
+# Website URLs
+output "website_url" {
+  value = module.static_website.website_url
+}
+
+output "cloudfront_url" {
+  value = module.static_website.cloudfront_url
+}
+
+# Deployment commands
+output "sync_command" {
+  value = module.static_website.s3_sync_command
+}
+
+output "invalidation_command" {
+  value = module.static_website.cloudfront_invalidation_command
+}
+```
+
+## Variables
+
+| Name | Description | Type | Default | Required |
+|------|-------------|------|---------|----------|
+| `project_name` | Name of the project | `string` | n/a | yes |
+| `bucket_name` | S3 bucket name (globally unique) | `string` | n/a | yes |
+| `domain_names` | Custom domain names | `list(string)` | `[]` | no |
+| `ssl_certificate_arn` | SSL certificate ARN (us-east-1) | `string` | `null` | no |
+| `hosted_zone_name` | Route53 hosted zone name | `string` | `""` | no |
+| `price_class` | CloudFront price class | `string` | `"PriceClass_100"` | no |
+| `enable_versioning` | Enable S3 versioning | `bool` | `true` | no |
+| `error_pages` | Custom error page configuration | `list(object)` | See variables.tf | no |
+
+## Architecture
+
+```
+Internet → Route53 → CloudFront → S3 Bucket
+                        ↓
+                   Global Edge Locations
+```
+
+## Security Features
+
+- ✅ **Origin Access Control (OAC)** - Secure S3 access via CloudFront only
+- ✅ **Public Access Blocked** - S3 bucket is not publicly accessible
+- ✅ **HTTPS Redirect** - All HTTP traffic redirected to HTTPS
+- ✅ **Server-Side Encryption** - S3 objects encrypted at rest
+- ✅ **Geographic Restrictions** - Optional country-based access control
+
+## Cost Optimization
+
+- ✅ **Efficient Caching** - Long cache times for static assets
+- ✅ **Compression** - Gzip compression enabled
+- ✅ **Price Classes** - Choose optimal CloudFront price class
+- ✅ **S3 Lifecycle** - Optional versioning for cost control
+
+## Examples
+
+See the `examples/` directory for complete configuration examples:
+- Basic static site
+- SPA with custom domain
+- Multi-environment setup
+
