@@ -58,3 +58,58 @@ variable "domain_names" {
   default     = []
 }
 
+variable "hosted_zone_name" {
+  description = "Route53 hosted zone name (required if domain_names is provided)"
+  type        = string
+  default     = ""
+}
+
+# SSL Configuration
+variable "ssl_certificate_arn" {
+  description = "ARN of the SSL certificate in ACM (us-east-1 region for CloudFront)"
+  type        = string
+  default     = null
+}
+
+# Security Configuration
+variable "geo_restriction_type" {
+  description = "Type of geo restriction (none, whitelist, blacklist)"
+  type        = string
+  default     = "none"
+}
+
+variable "geo_restriction_locations" {
+  description = "List of country codes for geo restriction"
+  type        = list(string)
+  default     = []
+}
+
+# Error Pages Configuration
+variable "error_pages" {
+  description = "Custom error pages configuration"
+  type = list(object({
+    error_code         = number
+    response_code      = number
+    response_page_path = string
+  }))
+  default = [
+    {
+      error_code         = 404
+      response_code      = 404
+      response_page_path = "/404.html"
+    },
+    {
+      error_code         = 403
+      response_code      = 404
+      response_page_path = "/404.html"
+    }
+  ]
+}
+
+# Tags
+variable "tags" {
+  description = "Tags to apply to resources"
+  type        = map(string)
+  default     = {}
+}
+
