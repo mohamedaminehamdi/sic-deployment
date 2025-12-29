@@ -1,0 +1,31 @@
+# Static Website Deployment Configuration
+# Copy this to terraform.tfvars and customize for static website deployment
+
+# Project Configuration
+project_name = "my-portfolio"
+
+# AWS Configuration  
+aws_region = "us-west-2"
+
+# Deployment Type
+deployment_type = "static"  # Use "static" for S3+CloudFront, "ec2" for EC2 deployment
+
+# Domain Configuration
+domain_name    = "example.com"      # Your root domain
+subdomain_name = "portfolio.example.com"  # Your subdomain for the static site
+
+# Route53 Configuration
+create_hosted_zone = false  # Set to true if you don't have a hosted zone yet
+
+# Static Website Specific Configuration (not needed for EC2 deployment)
+# These are handled automatically by the static website module
+
+# ============================================================================
+# STATIC WEBSITE DEPLOYMENT INSTRUCTIONS
+# ============================================================================
+
+# 1. Copy this file to terraform.tfvars:
+#    cp terraform.tfvars.static.example terraform.tfvars
+
+# 2. Update the configuration above with your domain details
+
