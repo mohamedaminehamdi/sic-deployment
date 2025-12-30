@@ -29,3 +29,67 @@ create_hosted_zone = false  # Set to true if you don't have a hosted zone yet
 
 # 2. Update the configuration above with your domain details
 
+# 3. Copy the static website configuration:
+#    cp static-website.tf.example main.tf
+
+# 4. Build your static website:
+#    # React
+#    npm run build
+#    
+#    # Vue
+#    npm run build
+#    
+#    # Angular
+#    ng build --prod
+#    
+#    # Next.js (static export)
+#    npm run build && npm run export
+
+# 5. Deploy infrastructure:
+#    terraform init
+#    terraform plan
+#    terraform apply
+
+# 6. Upload your static files:
+#    ./scripts/deploy-static.sh ./build
+
+# 7. Your website will be available at:
+#    - https://portfolio.example.com (your custom domain)
+#    - https://d1234567890123.cloudfront.net (CloudFront domain)
+
+# ============================================================================
+# FRAMEWORK-SPECIFIC BUILD COMMANDS
+# ============================================================================
+
+# React (Create React App):
+#   npm run build
+#   Build output: ./build/
+
+# Vue CLI:
+#   npm run build
+#   Build output: ./dist/
+
+# Angular:
+#   ng build --configuration production
+#   Build output: ./dist/project-name/
+
+# Next.js (Static Export):
+#   npm run build && npm run export
+#   Build output: ./out/
+
+# Gatsby:
+#   npm run build
+#   Build output: ./public/
+
+# Nuxt.js (Static Generation):
+#   npm run generate
+#   Build output: ./dist/
+
+# Vite:
+#   npm run build
+#   Build output: ./dist/
+
+# ============================================================================
+# DEPLOYMENT WORKFLOW
+# ============================================================================
+
