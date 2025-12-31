@@ -93,3 +93,34 @@ create_hosted_zone = false  # Set to true if you don't have a hosted zone yet
 # DEPLOYMENT WORKFLOW
 # ============================================================================
 
+# Development workflow:
+# 1. Make changes to your static website
+# 2. Build the project (npm run build, etc.)
+# 3. Deploy: ./scripts/deploy-static.sh ./build
+# 4. CloudFront cache invalidation happens automatically
+# 5. Changes are live globally within 5-15 minutes
+
+# ============================================================================
+# COST ESTIMATION (Monthly)
+# ============================================================================
+
+# S3 Storage: ~$0.02 (first 50GB free)
+# CloudFront: ~$0.50-2.00 (first 1TB free)
+# Route53 Hosted Zone: $0.50
+# ACM Certificate: Free
+# Total: ~$0.50-3.00/month for most small-medium websites
+
+# ============================================================================
+# FEATURES INCLUDED
+# ============================================================================
+
+# ✅ Global CDN (CloudFront) - Fast loading worldwide
+# ✅ Custom Domain - Your own domain name
+# ✅ SSL/HTTPS - Free SSL certificate via AWS ACM
+# ✅ SPA Support - Single Page Application routing
+# ✅ Automatic Deployment - One command to deploy
+# ✅ Cache Optimization - Optimized caching for static assets
+# ✅ Error Pages - Custom 404 and error handling
+# ✅ Compression - Gzip compression enabled
+# ✅ Security - Origin Access Control, encrypted storage
+
