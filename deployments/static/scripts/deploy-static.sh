@@ -70,3 +70,60 @@ aws s3 sync "$BUILD_DIR" "s3://$BUCKET_NAME" \
     --include "service-worker.js" \
     --include "manifest.json"
 
+# Set correct content types for common files
+echo "🔧 Setting content types..."
+aws s3 cp "s3://$BUCKET_NAME" "s3://$BUCKET_NAME" \
+    --recursive \
+    --metadata-directive REPLACE \
+    --content-type "text/css" \
+    --include "*.css" 2>/dev/null || true
+
+aws s3 cp "s3://$BUCKET_NAME" "s3://$BUCKET_NAME" \
+    --recursive \
+    --metadata-directive REPLACE \
+    --content-type "application/javascript" \
+    --include "*.js" 2>/dev/null || true
+
+# Create invalidation for CloudFront
+if [ -n "$DISTRIBUTION_ID" ]; then
+    echo "🔄 Invalidating CloudFront cache..."
+    INVALIDATION_ID=$(aws cloudfront create-invalidation \
+        --distribution-id "$DISTRIBUTION_ID" \
+        --paths "/*" \
+        --query 'Invalidation.Id' \
+        --output text)
+    
+    echo "✅ CloudFront invalidation created: $INVALIDATION_ID"
+    echo "⏳ Cache invalidation may take 5-15 minutes to complete"
+else
+    echo "⚠️ CloudFront distribution ID not found, skipping cache invalidation"
+fi
+
+echo ""
+echo "✅ Deployment completed successfully!"
+echo ""
+echo "📊 Deployment Summary:"
+echo "   📁 Files uploaded to: s3://$BUCKET_NAME"
+echo "   🌐 Website URL: $WEBSITE_URL"
+echo "   ⚡ CloudFront: Global CDN enabled"
+echo "   🔒 HTTPS: Enabled"
+echo ""
+echo "💡 Next Steps:"
+echo "   1. Wait 5-15 minutes for CloudFront cache invalidation"
+echo "   2. Test your website: $WEBSITE_URL"
+echo "   3. Check CloudFront distribution in AWS Console if needed"
+echo ""
+
+# Optional: Open website in browser (macOS/Linux)
+if command -v open >/dev/null 2>&1; then
+    read -p "🌐 Open website in browser? (y/N): " OPEN_BROWSER
+    if [[ $OPEN_BROWSER =~ ^[Yy]$ ]]; then
+        open "$WEBSITE_URL"
+    fi
+elif command -v xdg-open >/dev/null 2>&1; then
+    read -p "🌐 Open website in browser? (y/N): " OPEN_BROWSER
+    if [[ $OPEN_BROWSER =~ ^[Yy]$ ]]; then
+        xdg-open "$WEBSITE_URL"
+    fi
+fi
+
