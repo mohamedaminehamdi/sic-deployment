@@ -1,0 +1,126 @@
+# Static Website Deployment Configuration
+# Copy this to terraform.tfvars and customize for static website deployment
+
+# Project Configuration
+project_name = "my-portfolio"
+
+# AWS Configuration  
+aws_region = "us-west-2"
+
+# Deployment Type
+deployment_type = "static"  # Use "static" for S3+CloudFront, "ec2" for EC2 deployment
+
+# Domain Configuration
+domain_name    = "example.com"      # Your root domain
+subdomain_name = "portfolio.example.com"  # Your subdomain for the static site
+
+# Route53 Configuration
+create_hosted_zone = false  # Set to true if you don't have a hosted zone yet
+
+# Static Website Specific Configuration (not needed for EC2 deployment)
+# These are handled automatically by the static website module
+
+# ============================================================================
+# STATIC WEBSITE DEPLOYMENT INSTRUCTIONS
+# ============================================================================
+
+# 1. Copy this file to terraform.tfvars:
+#    cp terraform.tfvars.static.example terraform.tfvars
+
+# 2. Update the configuration above with your domain details
+
+# 3. Copy the static website configuration:
+#    cp static-website.tf.example main.tf
+
+# 4. Build your static website:
+#    # React
+#    npm run build
+#    
+#    # Vue
+#    npm run build
+#    
+#    # Angular
+#    ng build --prod
+#    
+#    # Next.js (static export)
+#    npm run build && npm run export
+
+# 5. Deploy infrastructure:
+#    terraform init
+#    terraform plan
+#    terraform apply
+
+# 6. Upload your static files:
+#    ./scripts/deploy-static.sh ./build
+
+# 7. Your website will be available at:
+#    - https://portfolio.example.com (your custom domain)
+#    - https://d1234567890123.cloudfront.net (CloudFront domain)
+
+# ============================================================================
+# FRAMEWORK-SPECIFIC BUILD COMMANDS
+# ============================================================================
+
+# React (Create React App):
+#   npm run build
+#   Build output: ./build/
+
+# Vue CLI:
+#   npm run build
+#   Build output: ./dist/
+
+# Angular:
+#   ng build --configuration production
+#   Build output: ./dist/project-name/
+
+# Next.js (Static Export):
+#   npm run build && npm run export
+#   Build output: ./out/
+
+# Gatsby:
+#   npm run build
+#   Build output: ./public/
+
+# Nuxt.js (Static Generation):
+#   npm run generate
+#   Build output: ./dist/
+
+# Vite:
+#   npm run build
+#   Build output: ./dist/
+
+# ============================================================================
+# DEPLOYMENT WORKFLOW
+# ============================================================================
+
+# Development workflow:
+# 1. Make changes to your static website
+# 2. Build the project (npm run build, etc.)
+# 3. Deploy: ./scripts/deploy-static.sh ./build
+# 4. CloudFront cache invalidation happens automatically
+# 5. Changes are live globally within 5-15 minutes
+
+# ============================================================================
+# COST ESTIMATION (Monthly)
+# ============================================================================
+
+# S3 Storage: ~$0.02 (first 50GB free)
+# CloudFront: ~$0.50-2.00 (first 1TB free)
+# Route53 Hosted Zone: $0.50
+# ACM Certificate: Free
+# Total: ~$0.50-3.00/month for most small-medium websites
+
+# ============================================================================
+# FEATURES INCLUDED
+# ============================================================================
+
+# ✅ Global CDN (CloudFront) - Fast loading worldwide
+# ✅ Custom Domain - Your own domain name
+# ✅ SSL/HTTPS - Free SSL certificate via AWS ACM
+# ✅ SPA Support - Single Page Application routing
+# ✅ Automatic Deployment - One command to deploy
+# ✅ Cache Optimization - Optimized caching for static assets
+# ✅ Error Pages - Custom 404 and error handling
+# ✅ Compression - Gzip compression enabled
+# ✅ Security - Origin Access Control, encrypted storage
+
