@@ -1,7 +1,7 @@
 # 🚀 AWS Website Deployment Suite
 
-[![Deploy Infrastructure](https://github.com/1devspace/sic-deployment/actions/workflows/deploy.yml/badge.svg)](https://github.com/1devspace/sic-deployment/actions/workflows/deploy.yml)
-[![Plan Infrastructure](https://github.com/1devspace/sic-deployment/actions/workflows/plan.yml/badge.svg)](https://github.com/1devspace/sic-deployment/actions/workflows/plan.yml)
+[![Deploy Infrastructure](https://github.com/mohamedaminehamdi/sic-deployment/actions/workflows/deploy.yml/badge.svg)](https://github.com/mohamedaminehamdi/sic-deployment/actions/workflows/deploy.yml)
+[![Plan Infrastructure](https://github.com/mohamedaminehamdi/sic-deployment/actions/workflows/plan.yml/badge.svg)](https://github.com/mohamedaminehamdi/sic-deployment/actions/workflows/plan.yml)
 
 A comprehensive Terraform-based deployment solution offering two distinct deployment options: **Static Website Hosting** and **EC2 Container Deployment**.
 
